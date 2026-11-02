@@ -1,0 +1,19 @@
+{
+  "name": "wingify-playwright-automation",
+  "version": "1.0.0",
+  "description": "Playwright TypeScript automation for Wingify (VWO) Login",
+  "scripts": {
+    "test": "npx playwright test",
+    "test:valid": "npx playwright test src/tests/validLogin.spec.ts",
+    "test:invalid": "npx playwright test src/tests/invalidLogin.spec.ts",
+    "test:headed": "npx playwright test --headed",
+    "test:report": "npx playwright show-report",
+    "test:ui": "npx playwright test --ui"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.48.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}
+

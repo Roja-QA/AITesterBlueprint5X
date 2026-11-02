@@ -1,0 +1,2 @@
+# Short summary:
+I am working Gloify technologies. which is a service based company. Here mainly in all the projects we will do all types of testing on QA like smoke, regression, UI, Functional, non functional, Sanity testing etc.  and on UAT we will be doing smoke testing and basic flow testing before giving UT build to Business team. My company has around 60 people. And our main target is to provide Quality product(which less bugs and User friendly).

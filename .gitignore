@@ -1,0 +1,27 @@
+# Environment & Secrets
+.env
+*.env
+
+# Build artifacts
+target/
+**/target/
+
+# Allure results and reports
+allure-results/
+**/allure-results/
+allure-report/
+**/allure-report/
+
+# Local tools & dependencies
+.tools/
+**/.tools/
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+*.log
+
+# OS generated files
+Thumbs.db
+Desktop.ini
