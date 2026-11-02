@@ -122,10 +122,11 @@ Provide only:
 7. If test failed manitain screenshots also screenshot folder under Playwright frameowrk folder.
 No explanations or additional content.
 
-T — Tone 
-Technical, precisly, enterprise-grade, code-one.
+## T-tone
+
+technical, precisly, enterprise-grade, code-one.
 -Code should be reusable.
-- 
+
 
 
 ## Safy Rules, Gurarails, Anti Hallucination Rules
