@@ -25,3 +25,6 @@ allure-report/
 # OS generated files
 Thumbs.db
 Desktop.ini
+
+# Office temporary lock files
+~$*
