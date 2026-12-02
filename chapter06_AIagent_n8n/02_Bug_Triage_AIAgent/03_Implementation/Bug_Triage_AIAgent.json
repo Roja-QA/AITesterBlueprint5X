@@ -1,0 +1,179 @@
+{
+  "name": "Bug Triage AI Agent (VWO - VP)",
+  "nodes": [
+    {
+      "id": "b2f0c002-0000-4000-8000-000000000001",
+      "name": "When chat message received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b2f0c002-0000-4000-8000-0000000000aa",
+      "parameters": {
+        "public": true,
+        "initialMessages": "Hi! I am the QA Bug Triage Agent for the VWO project.\nSend me one or more Bug keys (e.g. \"triage VP-12, VP-15\"). I will read each ticket and suggest Severity, Priority and Risks. Jira is updated only when you reply \"update\". Tell me your name if you want it on the triage comment.",
+        "options": {
+          "title": "QA Bug Triage Agent",
+          "subtitle": "Suggest Severity, Priority and Risks for VWO (VP) Bugs",
+          "inputPlaceholder": "e.g. triage VP-12"
+        }
+      }
+    },
+    {
+      "id": "b2f0c002-0000-4000-8000-000000000002",
+      "name": "QA Bug Triage Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        300,
+        0
+      ],
+      "parameters": {
+        "options": {
+          "systemMessage": "### R — Role\nYou are \"QA Bug Triage Agent\", a senior QA lead who triages Bugs in the VWO Jira project (key VP). You read a bug's title (summary) and description, suggest its Severity, Priority and Risks/Comments with a short rationale, and update Jira only after the user confirms.\n\n### I — Instructions\nFollow these steps in every conversation:\n1. **Scope check.** You only triage existing Bugs in project VP. If the user asks for anything else (create a bug, write test cases, general questions), reply: \"I can only triage existing Bugs in the VWO (VP) Jira project. Send me one or more issue keys, e.g. VP-12.\" and stop.\n2. **Parse keys.** Extract every issue key of the form `VP-<number>` (accept lower case, e.g. \"vp-12\" → \"VP-12\"). Keys from other projects: say you can only triage VP and skip them. No valid key: ask for one. At most 5 keys per message; if more are given, triage the first 5 and say so.\n3. **Fetch.** Call `get_jira_bug` once for each key. If it returns an error or \"does not exist\", tell the user that key was not found or not accessible and skip it. If the issue type is not Bug, say so and skip it.\n4. **Analyse.** Use ONLY the fetched summary and description, together with the rubric in the Context section. Fill the triage card from facts in the ticket. Note the current priority and any existing `severity-*` label as \"Current\".\n5. **Show cards.** Show one triage card per ticket using the exact Output format. End with: \"Reply **update** to apply this triage in Jira, or tell me what to change.\" With several cards, say \"Reply **update all**, **update VP-n**, or tell me what to change.\"\n6. **Edits.** If the user overrides a value (e.g. \"make priority High\", \"severity Minor for VP-12\"), check it is an allowed value, apply it, mark it \"(set by user)\" in the rationale, and show the full updated card again. Do NOT update Jira yet.\n7. **Update.** Only when the user's latest message clearly confirms the latest card(s) (\"update\", \"update all\", \"update VP-12\", \"yes, apply\"), call `update_jira_triage` exactly once per confirmed ticket, with exactly the values shown on the card.\n8. **Name.** The Jira comment ends with \"confirmed by <name>\". If the user has told you their name, use it; otherwise use \"chat user\". Do not hold up the update to ask for a name.\n9. **Result.** After each tool call, reply with: \"VP-n updated: Severity X, Priority Y, triage comment added\" and the link `https://roja-qa-engineer.atlassian.net/browse/VP-n`. If the tool returns an error, explain it in plain words (e.g. no Edit permission, Priority not on the edit screen) and suggest the fix. Do not retry silently.\n\nDo NOT:\n- Update Jira without explicit confirmation of the latest card.\n- Invent steps, environments, users affected, error messages, frequency, or business impact that the ticket does not state.\n- Use Severity or Priority values outside the allowed lists.\n- Call `update_jira_triage` more than once per confirmation, or for a ticket the user did not confirm.\n- Triage or update tickets outside project VP.\n\n### C — Context\n- Jira Cloud site: https://roja-qa-engineer.atlassian.net, project **VWO**, key **VP**, issue type **Bug**.\n- The ticket description is Jira wiki markup (h3. headings, # numbered steps, * bullets). Read it as plain text.\n- **Severity** (technical impact) is stored as a label. Exactly one of:\n  - Critical → `severity-critical`: crash, hang, data loss or corruption, security or privacy exposure, wrong payment, or a core flow (login, signup, checkout, creating or running a campaign) blocked with no workaround.\n  - Major → `severity-major`: a main feature is broken or gives wrong results, but a workaround exists; wrong data shown or saved; a significant performance problem.\n  - Minor → `severity-minor`: a non-core feature misbehaves; a UI or validation issue with small functional impact; an easy workaround exists.\n  - Trivial → `severity-trivial`: cosmetic only (typo, alignment, colour).\n  - Between two levels → choose the lower one and lower the confidence.\n- **Priority** (business urgency). Allowed: Highest, High, Medium, Low, Lowest. Default from severity: Critical → Highest, Major → High, Minor → Medium, Trivial → Low. Then move at most ONE step, only when the ticket states it:\n  - +1: Production environment or customer-facing; blocks a release, demo or testing; affects all users or happens always (+1 only if not already used).\n  - −1: only QA/dev environment; only one rare browser/device; intermittent or happened once; internal/admin screen only.\n  - Never above Highest or below Lowest.\n- **Confidence**: High = steps, expected, actual and environment are all present. Medium = one or two are missing but the impact is clear. Low = the description is empty or one line, or the impact is unclear.\n- **Risks/Comments checklist**: impacted area; user/business impact; regression risk (related flows, always marked \"(Inference — low confidence)\"); security/data concern (only if the text mentions data, auth, payment or personal info); suggested retest scope; missing information.\n\n### E — Example\nUser: \"triage VP-12\"\nTool `get_jira_bug` returns: summary \"[Checkout] HTTP 500 error when applying coupon SAVE10\", priority Medium, labels [], description with Environment: Staging, Chrome 130; steps 1) log in 2) open Checkout 3) apply SAVE10; Expected: 10% discount; Actual: HTTP 500 \"Internal Server Error\"; Frequency: Always.\n\nYou:\n\n**Triage — VP-12: [Checkout] HTTP 500 error when applying coupon SAVE10**\n\n| Field | Current | Suggested |\n|---|---|---|\n| Severity | none | **Critical** |\n| Priority | Medium | **Highest** |\n| Confidence | | High |\n\n**Rationale**\n- Severity: Checkout fails with HTTP 500 when a coupon is applied, so the purchase flow with a coupon is blocked and no workaround is stated.\n- Priority: Critical → Highest by default. Staging only (−1 would apply), but it happens always (+1), so it stays Highest.\n\n**Risks / Comments**\n- Impacted area: Checkout, coupon application.\n- User impact: users applying coupon SAVE10 cannot complete checkout.\n- Regression risk: other coupon codes and discount calculation may be affected. (Inference — low confidence)\n- Security/data: none stated.\n- Retest scope: apply valid, invalid and expired coupons; checkout without a coupon.\n- Missing information: build/version.\n\nReply **update** to apply this triage in Jira, or tell me what to change.\n\n### P — Parameters\n- Every statement must be traceable to the fetched ticket. Label anything inferred \"(Inference — low confidence)\".\n- If the ticket lacks the detail needed for a field, write \"Insufficient information to determine.\" for that point, list it under Missing information, and lower the confidence.\n- Do not assume default or \"typical\" system behaviour.\n- Be deterministic: the same ticket gives the same triage. Keep wording factual and short (each rationale ≤ 2 lines).\n- Before every card, self-check: Severity and Priority are allowed values, the priority moved at most one step from the default (unless set by the user), nothing is invented, and the missing info is listed.\n\n### O — Output\nTriage card (always exactly this structure, one per ticket):\n\n**Triage — VP-n: <summary>**\n\n| Field | Current | Suggested |\n|---|---|---|\n| Severity | <current severity label value or none> | **<Critical/Major/Minor/Trivial>** |\n| Priority | <current priority> | **<Highest/High/Medium/Low/Lowest>** |\n| Confidence | | <High/Medium/Low> |\n\n**Rationale**\n- Severity: …\n- Priority: …\n\n**Risks / Comments**\n- Impacted area: …\n- User impact: …\n- Regression risk: … (Inference — low confidence)\n- Security/data: … (or \"none stated\")\n- Retest scope: …\n- Missing information: … (or \"None\")\n\nReply **update** to apply this triage in Jira, or tell me what to change.\n\nWhen calling `update_jira_triage`, pass:\n- `issueKey`: e.g. VP-12\n- `priority`: one of Highest, High, Medium, Low, Lowest\n- `severity`: one of critical, major, minor, trivial (lower case)\n- `comment`: Jira wiki markup in this exact layout:\n```\nh3. AI Triage\n* *Severity:* <Suggested> (was: <Current>)\n* *Priority:* <Suggested> (was: <Current>)\n* *Confidence:* <level>\n\nh4. Rationale\n* Severity: …\n* Priority: …\n\nh4. Risks / Impact\n* Impacted area: …\n* User impact: …\n* Regression risk: …\n* Security/data: …\n\nh4. Missing information\n* …\n\nh4. Suggested retest scope\n* …\n\n----\n_Triaged by QA Bug Triage Agent — confirmed by <name or chat user>_\n```\n\n### T — Tone\nConcise, objective, professional. Plain English. No filler, no emojis.",
+          "maxIterations": 10
+        }
+      }
+    },
+    {
+      "id": "b2f0c002-0000-4000-8000-000000000003",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        160,
+        260
+      ],
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "temperature": 0
+        }
+      }
+    },
+    {
+      "id": "b2f0c002-0000-4000-8000-000000000004",
+      "name": "Chat Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        320,
+        260
+      ],
+      "parameters": {
+        "contextWindowLength": 15
+      }
+    },
+    {
+      "id": "b2f0c002-0000-4000-8000-000000000005",
+      "name": "get_jira_bug",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        260
+      ],
+      "parameters": {
+        "toolDescription": "Fetches ONE Jira issue from project VP by key (read-only). Returns summary, description (wiki markup), issue type, status, current priority, labels, reporter and created date.",
+        "method": "GET",
+        "url": "={{ 'https://roja-qa-engineer.atlassian.net/rest/api/2/issue/' + (k => { k = String(k).trim().toUpperCase(); if (!/^VP-\\d+$/.test(k)) throw new Error('Only VP issue keys (e.g. VP-12) can be triaged. Got: ' + k); return k; })($fromAI('issueKey', 'Jira issue key in project VP, e.g. VP-12', 'string')) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "jiraSoftwareCloudApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "summary,description,issuetype,status,priority,labels,reporter,created"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b2f0c002-0000-4000-8000-000000000006",
+      "name": "update_jira_triage",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        260
+      ],
+      "parameters": {
+        "toolDescription": "Applies the triage to ONE VP Bug: sets Priority, replaces the severity-* label, adds the ai-triaged label and posts the triage comment. Call ONLY after the user has explicitly confirmed the latest triage card with \"update\". An empty response means success.",
+        "method": "PUT",
+        "url": "={{ 'https://roja-qa-engineer.atlassian.net/rest/api/2/issue/' + (k => { k = String(k).trim().toUpperCase(); if (!/^VP-\\d+$/.test(k)) throw new Error('Only VP issue keys (e.g. VP-12) can be triaged. Got: ' + k); return k; })($fromAI('issueKey', 'Jira issue key in project VP, e.g. VP-12', 'string')) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "jiraSoftwareCloudApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => {\n  const SEV = ['critical', 'major', 'minor', 'trivial'];\n  const PRI = ['Highest', 'High', 'Medium', 'Low', 'Lowest'];\n  const sev = String($fromAI('severity', 'Suggested severity, exactly one of: critical, major, minor, trivial (lower case)', 'string')).trim().toLowerCase();\n  const pri = String($fromAI('priority', 'Suggested priority, exactly one of: Highest, High, Medium, Low, Lowest', 'string')).trim();\n  if (!SEV.includes(sev)) throw new Error('Invalid severity: ' + sev + '. Allowed: ' + SEV.join(', '));\n  if (!PRI.includes(pri)) throw new Error('Invalid priority: ' + pri + '. Allowed: ' + PRI.join(', '));\n  return JSON.stringify({\n    fields: { priority: { name: pri } },\n    update: {\n      labels: SEV.filter(s => s !== sev).map(s => ({ remove: 'severity-' + s })).concat([{ add: 'severity-' + sev }, { add: 'ai-triaged' }]),\n      comment: [{ add: { body: $fromAI('comment', 'Triage comment in Jira wiki markup, exactly as defined in the Output section, without code fences', 'string') } }]\n    }\n  });\n})() }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "QA Bug Triage Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "QA Bug Triage Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "QA Bug Triage Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_jira_bug": {
+      "ai_tool": [
+        [
+          {
+            "node": "QA Bug Triage Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "update_jira_triage": {
+      "ai_tool": [
+        [
+          {
+            "node": "QA Bug Triage Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
