@@ -1,0 +1,10 @@
+@import "tailwindcss";
+
+/* Class-based dark mode, toggled on <html> */
+@custom-variant dark (&:where(.dark, .dark *));
+
+html, body, #root { height: 100%; }
+body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; }
+
+/* Thin, subtle scrollbars for the columns */
+.thin-scroll { scrollbar-width: thin; scrollbar-color: rgb(148 163 184 / .4) transparent; }
