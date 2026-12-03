@@ -1,4 +1,4 @@
-prompt1: # IMPORTANT – EXISTING PROJECT ENHANCEMENT MODE
+# IMPORTANT – EXISTING PROJECT ENHANCEMENT MODE
 
 I have already created a basic Job Tracker application using an earlier project prompt.
 

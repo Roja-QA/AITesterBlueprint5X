@@ -1,6 +1,10 @@
-# Job Tracker (local-first)
+# CareerFlow – Personal Job Search Assistant
 
-A Kanban-style job application tracker that runs entirely in your browser. Data is stored in **IndexedDB** — no backend, no login, no API calls.
+**Apply. Track. Follow Up. Get Hired.**
+
+A local-first job-search tracker for one job seeker. Everything is stored in the browser's **IndexedDB**: no backend, no login, no API calls.
+
+> CareerFlow is being built in stages from the original Job Tracker (see `Prompts/`). Stage 1 (foundation) is done.
 
 ## Run it
 
@@ -9,56 +13,82 @@ npm install
 npm run dev        # opens http://localhost:5173
 ```
 
-Production build: `npm run build` then `npm run preview`.
+Keep that terminal open while you use the app (`Ctrl+C` stops it). Production build: `npm run build`, then `npm run preview`.
 
 ## Features
 
-- **6 columns:** Wishlist → Applied → Follow-up → Interview → Offer → Rejected, each with a live card count and its own scroll
-- **Drag and drop** between columns (`@dnd-kit/core`): mouse, touch (press and hold) and keyboard (focus a card, press Space, use the arrow keys, Space to drop)
-- **Add / edit** through a modal form that checks required fields (company, role) and the URL format before saving
+- **Board** with 6 columns: Wishlist → Applied → Follow-up → Interview → Offer → Rejected, each with a live count and its own scroll
+- **Drag and drop** between columns: mouse, touch (press and hold) and keyboard (focus a card, press Space, use the arrow keys, Space to drop)
+- **Add / edit** through a form that checks required fields, URL format, and that dates aren't in the future
+- **Job details:** company, role, LinkedIn URL, job source, location, resume used, salary, job description, notes
+- **Separate dates:** *Date saved* and *Date applied*. Wishlist cards show "Saved 3d ago", other columns show "Applied 3d ago"
+- **Status history:** every status change (drag or form) is recorded with a timestamp, for later analytics
+- **Unsaved-changes protection:** closing an edited form asks before discarding
 - **Delete** with a confirmation dialog
-- **Cards** show company, role, resume tag, salary, days since applied and a LinkedIn link
-- **Search** by company or role (press `/` to focus it)
-- **Sort** each column by date (newest/oldest); the choice is remembered
-- **Light/dark mode** toggle (remembered; first visit follows the OS setting)
-- **Export** all jobs as a JSON backup and **Import** one to restore (replaces current data after you confirm)
-- Resume field suggests resume names you have used before
+- **Search** by company or role (`/` focuses it), **sort** each column by date
+- **Light/dark mode**, **export** to JSON and **import** from JSON (accepts both CareerFlow and old Job Tracker backups)
 
 Shortcuts: `N` adds a job, `/` focuses search, `Esc` closes dialogs, double-click a card to edit it.
 
-> Moving a card out of **Wishlist** sets its "Date applied" to today. You can change the date later in the edit form.
+### Date rules
 
-## Data model
+- Moving a job out of Wishlist sets *Date applied* to today if it's empty.
+- Moving it back to Wishlist clears *Date applied*. The status history keeps the earlier moves.
+- *Date saved* can't be later than *Date applied*; it's adjusted automatically if needed.
 
-| Field        | Type                              |
-|--------------|-----------------------------------|
-| id           | UUID                              |
-| company      | string, required                  |
-| role         | string, required                  |
-| linkedinUrl  | http(s) URL, optional             |
-| resume       | string, optional                  |
-| dateApplied  | `YYYY-MM-DD`, defaults to today   |
-| salary       | string, optional                  |
-| notes        | string, optional                  |
-| status       | `wishlist` \| `applied` \| `followup` \| `interview` \| `offer` \| `rejected` |
-| createdAt / updatedAt | ISO timestamps           |
+## Data
 
-IndexedDB database `job-tracker`, object store `jobs` (keyPath `id`, index on `status`).
+IndexedDB database `job-tracker` (the name is kept from the original app so existing data is found). Current version: **2**.
+
+| Store     | Key  | Contents |
+|-----------|------|----------|
+| `jobs`    | `id` | One record per job (index on `status`) |
+| `backups` | `id` | Automatic snapshots taken before an upgrade or a JSON import |
+
+### Job record (v2)
+
+| Field          | Type |
+|----------------|------|
+| id             | UUID |
+| company, role  | string, required |
+| linkedinUrl    | http(s) URL or empty |
+| source         | string, e.g. LinkedIn, Naukri, Referral |
+| location       | string |
+| resume         | string |
+| salary         | string |
+| jobDescription | string |
+| notes          | string |
+| status         | `wishlist` \| `applied` \| `followup` \| `interview` \| `offer` \| `rejected` |
+| savedAt        | `YYYY-MM-DD` |
+| appliedAt      | `YYYY-MM-DD`, or empty while in Wishlist |
+| statusHistory  | `[{ status, at, migrated? }]` |
+| createdAt, updatedAt | ISO timestamps |
+
+### Migrations
+
+Migrations live in `src/db.js` and run once, in order, when the app opens an older database. If a step fails, the whole upgrade is rolled back and the old data is left untouched.
+
+- **v1 → v2:** saves a snapshot of all v1 jobs in `backups`, then upgrades each job. The old `dateApplied` becomes `savedAt` for Wishlist jobs and `appliedAt` for the rest. New fields start empty, and each job gets one history entry for its current status, marked `migrated`.
+
+If another tab still has the old version open, the upgrade waits and the page says so.
 
 ## Project structure
 
 ```
 src/
-  App.jsx                 board, toolbar, drag-and-drop, import/export, theme
-  db.js                   IndexedDB access through `idb`
-  constants.js            columns and colors
-  utils.js                dates, validation, import normalization
+  App.jsx                   app shell: header, navigation, form/confirm dialogs, import/export, theme
+  db.js                     IndexedDB access and versioned migrations
+  constants.js              statuses and colors
+  utils.js                  date labels, URL check, sorting
+  services/jobModel.js      job record rules: create, update, move, upgrade, import checks
+  hooks/useJobs.js          jobs state backed by IndexedDB
+  hooks/useHashRoute.js     page navigation through the URL hash (#/board)
+  pages/BoardPage.jsx       Kanban board and drag-and-drop
   components/
-    Column.jsx            droppable column with count and sort toggle
-    JobCard.jsx           draggable card
-    JobFormModal.jsx      add/edit form with validation
-    ConfirmDialog.jsx     delete/import confirmation
-    Modal.jsx, Icons.jsx
+    AppNav.jsx              page tabs
+    Column.jsx, JobCard.jsx board column and card
+    JobFormModal.jsx        add/edit form with validation
+    ConfirmDialog.jsx, Modal.jsx, Icons.jsx
 ```
 
 Tech: React 19, Vite, Tailwind CSS v4, `idb`, `@dnd-kit/core`.

@@ -1,36 +1,100 @@
 import { openDB } from 'idb';
+import { upgradeJobRecord } from './services/jobModel.js';
 
+// The database keeps its original name so existing data is found after the CareerFlow rename.
 const DB_NAME = 'job-tracker';
-const DB_VERSION = 1;
-const STORE = 'jobs';
+export const DB_VERSION = 2;
+const JOBS = 'jobs';
+const BACKUPS = 'backups';
 
-const dbPromise = openDB(DB_NAME, DB_VERSION, {
-  upgrade(db) {
-    if (!db.objectStoreNames.contains(STORE)) {
-      const store = db.createObjectStore(STORE, { keyPath: 'id' });
-      store.createIndex('status', 'status');
+export const DB_BLOCKED_EVENT = 'careerflow:db-blocked';
+
+/**
+ * Versioned migrations. Each block runs once, in order, inside the upgrade
+ * transaction: if any step throws, IndexedDB rolls the whole upgrade back and
+ * the database stays at its previous version with its data untouched.
+ */
+async function migrate(db, oldVersion, tx) {
+  if (oldVersion < 1) {
+    const jobs = db.createObjectStore(JOBS, { keyPath: 'id' });
+    jobs.createIndex('status', 'status');
+  }
+
+  if (oldVersion < 2) {
+    // v2: CareerFlow fields (source, location, jobDescription, savedAt,
+    // appliedAt, statusHistory). Snapshot the old records first.
+    db.createObjectStore(BACKUPS, { keyPath: 'id' });
+    const jobs = tx.objectStore(JOBS);
+    const existing = await jobs.getAll();
+    if (existing.length) {
+      await tx.objectStore(BACKUPS).put({
+        id: `pre-v2-${Date.now()}`,
+        fromVersion: oldVersion,
+        createdAt: new Date().toISOString(),
+        reason: 'Automatic snapshot before the CareerFlow v2 upgrade',
+        jobs: existing,
+      });
     }
-  },
-});
+    for (const job of existing) await jobs.put(upgradeJobRecord(job));
+  }
+}
+
+let dbPromise;
+function getDb() {
+  if (!dbPromise) {
+    dbPromise = openDB(DB_NAME, DB_VERSION, {
+      // idb does not await upgrade(), so an async failure must abort the
+      // transaction explicitly; otherwise a half-migrated v2 could commit.
+      upgrade: (db, oldVersion, _newVersion, tx) =>
+        migrate(db, oldVersion, tx).catch((err) => {
+          console.error('CareerFlow database upgrade failed; rolling back.', err);
+          tx.abort();
+        }),
+      // An older tab still has the database open: ask the user to close it.
+      blocked: () => window.dispatchEvent(new Event(DB_BLOCKED_EVENT)),
+      // A newer version was opened in another tab: let it upgrade, then reload.
+      blocking: (_cur, _next, event) => {
+        event.target.close();
+        window.location.reload();
+      },
+    });
+    dbPromise.catch(() => { dbPromise = undefined; });
+  }
+  return dbPromise;
+}
 
 export async function getAllJobs() {
-  return (await dbPromise).getAll(STORE);
+  return (await getDb()).getAll(JOBS);
 }
 
 export async function saveJob(job) {
-  await (await dbPromise).put(STORE, job);
+  await (await getDb()).put(JOBS, job);
   return job;
 }
 
 export async function removeJob(id) {
-  return (await dbPromise).delete(STORE, id);
+  return (await getDb()).delete(JOBS, id);
 }
 
-/** Atomically replace every job (used by JSON import). */
+/** Atomically replace every job (JSON import). The old set is snapshotted first. */
 export async function replaceAllJobs(jobs) {
-  const db = await dbPromise;
-  const tx = db.transaction(STORE, 'readwrite');
-  await tx.store.clear();
-  await Promise.all(jobs.map((j) => tx.store.put(j)));
+  const db = await getDb();
+  const tx = db.transaction([JOBS, BACKUPS], 'readwrite');
+  const previous = await tx.objectStore(JOBS).getAll();
+  if (previous.length) {
+    await tx.objectStore(BACKUPS).put({
+      id: `pre-import-${Date.now()}`,
+      fromVersion: DB_VERSION,
+      createdAt: new Date().toISOString(),
+      reason: 'Automatic snapshot before a JSON import replaced all jobs',
+      jobs: previous,
+    });
+  }
+  await tx.objectStore(JOBS).clear();
+  await Promise.all(jobs.map((j) => tx.objectStore(JOBS).put(j)));
   await tx.done;
+}
+
+export async function getBackups() {
+  return (await getDb()).getAll(BACKUPS);
 }

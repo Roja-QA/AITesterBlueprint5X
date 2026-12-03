@@ -1,6 +1,7 @@
 import { useDraggable } from '@dnd-kit/core';
 import { STATUS_BY_ID } from '../constants.js';
 import { daysLabel } from '../utils.js';
+import { primaryDate } from '../services/jobModel.js';
 import { CalendarIcon, EditIcon, LinkedInIcon, TrashIcon } from './Icons.jsx';
 
 // Stop pointer events on inner controls so they don't start a drag.
@@ -23,6 +24,11 @@ export function CardBody({ job, onEdit, onDelete, overlay = false }) {
           <p className="truncate text-[13px] text-slate-600 dark:text-slate-400" title={job.role}>
             {job.role}
           </p>
+          {(job.location || job.source) && (
+            <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+              {[job.location, job.source].filter(Boolean).join(' · ')}
+            </p>
+          )}
         </div>
         {job.linkedinUrl && (
           <a
@@ -54,9 +60,9 @@ export function CardBody({ job, onEdit, onDelete, overlay = false }) {
       </div>
 
       <div className="mt-2 flex items-center justify-between">
-        <span className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400" title={job.dateApplied}>
+        <span className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400" title={primaryDate(job)}>
           <CalendarIcon width={12} height={12} />
-          {daysLabel(job.dateApplied, job.status)}
+          {daysLabel(job)}
         </span>
         {!overlay && (
           <div className="flex gap-0.5 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">

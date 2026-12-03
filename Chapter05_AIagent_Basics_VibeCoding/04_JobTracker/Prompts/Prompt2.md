@@ -1,4 +1,4 @@
-prompt 2: # MASTER PROJECT PROMPT – CAREERFLOW
+# MASTER PROJECT PROMPT – CAREERFLOW
 
 ## R – ROLE
 Act as a Senior Full-Stack Developer, Product Designer, UI/UX Specialist, Database Architect, and QA Engineer.
