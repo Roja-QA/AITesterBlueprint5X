@@ -9,7 +9,7 @@ import { errorProps, inputClass } from './ui/FormField.jsx';
 import { BellIcon, CheckIcon, CloseIcon, EditIcon, MailIcon, PhoneIcon, PlusIcon } from './Icons.jsx';
 import { OUTCOMES, OUTCOME_BY_ID } from '../constants.js';
 import {
-  MANUAL_EVENT_TYPES, TIMELINE_TYPES, cancelFollowUp, completeFollowUp, followUpBucket, logEvent,
+  MANUAL_EVENT_TYPES, TIMELINE_TYPES, cancelFollowUp, completeFollowUp, editFollowUpNotes, followUpBucket, logEvent,
   rescheduleFollowUp, scheduleFollowUp, setOutcome, toLocalDate, todayISO,
 } from '../services/jobModel.js';
 import { formatDay, formatTime } from '../utils.js';
@@ -45,6 +45,33 @@ function Fact({ term, children }) {
       <dt className="text-[11px] text-slate-500 dark:text-slate-400">{term}</dt>
       <dd className="truncate text-sm text-slate-800 dark:text-slate-100">{children || <span className="text-slate-400 dark:text-slate-500">—</span>}</dd>
     </div>
+  );
+}
+
+/** Inline form to change a scheduled follow-up's notes. */
+function NotesForm({ id, initial, onSubmit, onCancel }) {
+  const [notes, setNotes] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (notes.trim() === initial) { onCancel(); return; }
+    setBusy(true);
+    const ok = await onSubmit(notes);
+    setBusy(false);
+    if (ok) onCancel();
+  };
+  return (
+    <form onSubmit={submit} noValidate className="mt-2 space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-950/40">
+      <div>
+        <label htmlFor={`${id}-notes`} className={label}>Notes</label>
+        <textarea id={`${id}-notes`} rows={2} value={notes} maxLength={1000} autoFocus onChange={(e) => setNotes(e.target.value)} className={`${inputClass()} resize-y`} />
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">The previous notes stay on the timeline.</p>
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button size="sm" onClick={onCancel}>Cancel</Button>
+        <Button size="sm" type="submit" variant="primary" disabled={busy}>Save notes</Button>
+      </div>
+    </form>
   );
 }
 
@@ -115,6 +142,7 @@ function FollowUpItem({ job, followUp: f, today, open, onOpen, onApply }) {
       {scheduled && !open && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           <Button size="sm" icon={<CheckIcon width={14} height={14} />} onClick={() => onOpen('done')} aria-label={`Mark follow-up due ${formatDay(f.dueDate)} done`}>Done</Button>
+          <Button size="sm" variant="ghost" onClick={() => onOpen('notes')} aria-label={`Edit notes of follow-up due ${formatDay(f.dueDate)}`}>Edit notes</Button>
           <Button size="sm" variant="ghost" onClick={() => onOpen('reschedule')} aria-label={`Reschedule follow-up due ${formatDay(f.dueDate)}`}>Reschedule</Button>
           <Button size="sm" variant="ghost" onClick={() => onApply((j, now) => cancelFollowUp(j, f.id, now), 'Follow-up cancelled')} aria-label={`Cancel follow-up due ${formatDay(f.dueDate)}`}>Cancel follow-up</Button>
         </div>
@@ -129,6 +157,14 @@ function FollowUpItem({ job, followUp: f, today, open, onOpen, onApply }) {
           minDate={today}
           onCancel={() => onOpen(null)}
           onSubmit={({ date, notes }) => onApply((j, now) => completeFollowUp(j, f.id, { notes, nextDate: date }, now), date ? 'Follow-up done, next one scheduled' : 'Follow-up marked done')}
+        />
+      )}
+      {open === 'notes' && (
+        <NotesForm
+          id={`notes-${f.id}`}
+          initial={f.notes}
+          onCancel={() => onOpen(null)}
+          onSubmit={(notes) => onApply((j, now) => editFollowUpNotes(j, f.id, notes, now), 'Follow-up notes saved')}
         />
       )}
       {open === 'reschedule' && (

@@ -5,7 +5,13 @@
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const pad = (n) => String(n).padStart(2, '0');
 
-export const isDateString = (v) => typeof v === 'string' && DATE_RE.test(v);
+/** A real calendar date in YYYY-MM-DD form (rejects e.g. 2027-13-40 or 2026-02-30). */
+export function isDateString(v) {
+  if (typeof v !== 'string' || !DATE_RE.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d;
+}
 export const isTimeString = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 export const isIsoTime = (v) => typeof v === 'string' && v.length > 9 && !Number.isNaN(Date.parse(v));
 

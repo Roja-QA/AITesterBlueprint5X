@@ -155,7 +155,7 @@ export default function FollowUpsPage({ jobs, onDetails, onFollowUpDone, onApply
                     </h2>
                     {items.length ? (
                       <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {items.map((item) => <Row key={item.followUp.id} item={item} onDetails={onDetails} onDone={onFollowUpDone} />)}
+                        {items.map((item) => <Row key={`${item.job.id}:${item.followUp.id}`} item={item} onDetails={onDetails} onDone={onFollowUpDone} />)}
                       </ul>
                     ) : (
                       <p className="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">{s.empty}</p>
@@ -175,7 +175,7 @@ export default function FollowUpsPage({ jobs, onDetails, onFollowUpDone, onApply
                   </summary>
                   <p className="px-4 pb-2 text-xs text-slate-500 dark:text-slate-400">Follow-ups still scheduled on applications that are rejected, withdrawn or decided are kept here, not counted as due.</p>
                   <ul className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
-                    {[...groups.closed, ...groups.cancelled].map((item) => <Row key={item.followUp.id} item={item} onDetails={onDetails} onDone={onFollowUpDone} />)}
+                    {[...groups.closed, ...groups.cancelled].map((item) => <Row key={`${item.job.id}:${item.followUp.id}`} item={item} onDetails={onDetails} onDone={onFollowUpDone} />)}
                   </ul>
                 </details>
               )}

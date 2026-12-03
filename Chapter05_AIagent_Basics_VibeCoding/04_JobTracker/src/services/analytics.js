@@ -300,6 +300,7 @@ const ACTIVITY_ICON = {
   withdrawn: 'status',
   followup_scheduled: 'followup',
   followup_rescheduled: 'followup',
+  followup_edited: 'followup',
   followup_completed: 'followup',
   followup_cancelled: 'followup',
   recruiter_contacted: 'contact',

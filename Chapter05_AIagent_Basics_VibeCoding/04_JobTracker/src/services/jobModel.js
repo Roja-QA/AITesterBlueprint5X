@@ -91,6 +91,7 @@ export const TIMELINE_TYPES = {
   status_changed: 'Status changed',
   followup_scheduled: 'Follow-up scheduled',
   followup_rescheduled: 'Follow-up rescheduled',
+  followup_edited: 'Follow-up notes edited',
   followup_completed: 'Follow-up completed',
   followup_cancelled: 'Follow-up cancelled',
   recruiter_contacted: 'Recruiter contacted',
@@ -379,6 +380,27 @@ export function rescheduleFollowUp(job, followUpId, { dueDate, notes = '' }, now
     followUps: replaceFollowUp(job, followUpId, (x) => ({ ...x, dueDate, reschedules: [...(x.reschedules || []), { from: x.dueDate, to: dueDate, at, notes: reason }] })),
     timeline: appendEvents(job.timeline, [makeEvent('followup_rescheduled', at, {
       followUpId, notes: reason, description: `Follow-up moved from ${describeDay(f.dueDate)} to ${describeDay(dueDate)}`,
+    })]),
+    updatedAt: at,
+  };
+}
+
+/**
+ * Change a scheduled follow-up's notes. The previous text is kept in the
+ * timeline event, so nothing written earlier is lost.
+ */
+export function editFollowUpNotes(job, followUpId, notes, now = new Date()) {
+  const f = findFollowUp(job, followUpId);
+  const text = str(notes).trim();
+  if (!f || f.status !== 'scheduled' || text === f.notes) return job;
+  const at = now.toISOString();
+  return {
+    ...job,
+    followUps: replaceFollowUp(job, followUpId, (x) => ({ ...x, notes: text })),
+    timeline: appendEvents(job.timeline, [makeEvent('followup_edited', at, {
+      followUpId,
+      notes: text,
+      description: `Notes changed for the follow-up due ${describeDay(f.dueDate)}${f.notes ? ` (was: “${f.notes}”)` : ''}`,
     })]),
     updatedAt: at,
   };

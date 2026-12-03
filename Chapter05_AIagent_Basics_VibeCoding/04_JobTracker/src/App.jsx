@@ -6,6 +6,7 @@ import { normalizeGoals } from './services/analytics.js';
 import { useJobs } from './hooks/useJobs.js';
 import { GOALS_KEY, useGoals } from './hooks/useGoals.js';
 import { useHashRoute } from './hooks/useHashRoute.js';
+import { useToday } from './hooks/useToday.js';
 import { usePersistentStorage } from './hooks/usePersistentStorage.js';
 import { DEFAULT_ROUTE, READY_ROUTES, ROUTE_ALIASES } from './routes.js';
 import AppShell from './components/layout/AppShell.jsx';
@@ -44,6 +45,8 @@ export default function App() {
   const panelJob = panelId ? jobs.find((j) => j.id === panelId) ?? null : null;
   const followUpJob = followUpTarget ? jobs.find((j) => j.id === followUpTarget.jobId) ?? null : null;
 
+  // Re-renders every page when the date changes, so follow-up labels and counts stay current.
+  const today = useToday();
   const [route, navigate] = useHashRoute(ROUTE_IDS, DEFAULT_ROUTE, ROUTE_ALIASES);
   const [query, setQuery] = useState('');
   const [form, setForm] = useState({ open: false, job: null, status: 'wishlist' });
@@ -84,7 +87,6 @@ export default function App() {
 
   // Sidebar badge: follow-ups due today or overdue on open applications.
   const followUpBadge = useMemo(() => {
-    const today = todayISO();
     let overdue = 0;
     let due = 0;
     for (const { bucket } of allFollowUps(jobs, today)) {
@@ -93,7 +95,7 @@ export default function App() {
     }
     const parts = [overdue && `${overdue} overdue`, due && `${due} due today`].filter(Boolean).join(', ');
     return { count: overdue + due, urgent: overdue > 0, title: parts ? `follow-ups: ${parts}` : '' };
-  }, [jobs]);
+  }, [jobs, today]);
 
   // Suggestions come only from resume names the user has actually entered.
   const resumeOptions = useMemo(() => {
