@@ -2,10 +2,41 @@ import { useDraggable } from '@dnd-kit/core';
 import { STATUS_BY_ID } from '../constants.js';
 import { daysLabel } from '../utils.js';
 import { primaryDate } from '../services/jobModel.js';
-import { CalendarIcon, EditIcon, LinkedInIcon, TrashIcon } from './Icons.jsx';
+import { CalendarIcon, EditIcon, ExternalLinkIcon, LinkedInIcon, TrashIcon } from './Icons.jsx';
 
-// Stop pointer events on inner controls so they don't start a drag.
+// Inner controls must not start a drag: stop pointer events, and stop key
+// events so Enter/Space on Edit or Delete doesn't pick up the card.
 const stop = (e) => e.stopPropagation();
+const isolate = { onPointerDown: stop, onKeyDown: stop };
+
+function hostOf(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+/** Posting link: LinkedIn icon for LinkedIn URLs, a generic link icon for any other site. */
+function PostingLink({ job }) {
+  const host = hostOf(job.linkedinUrl);
+  const isLinkedIn = host === 'linkedin.com' || host.endsWith('.linkedin.com');
+  const site = isLinkedIn ? 'LinkedIn' : host || 'job site';
+  return (
+    <a
+      href={job.linkedinUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      {...isolate}
+      onClick={stop}
+      className={`shrink-0 rounded p-1 ${isLinkedIn ? 'text-[#0A66C2] hover:bg-blue-50 dark:text-sky-400' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'} dark:hover:bg-slate-800`}
+      title={`Open job posting on ${site}`}
+      aria-label={`Open posting for ${job.role} at ${job.company} on ${site}`}
+    >
+      {isLinkedIn ? <LinkedInIcon /> : <ExternalLinkIcon />}
+    </a>
+  );
+}
 
 /** Presentational card, shared by the board and the drag overlay. */
 export function CardBody({ job, onEdit, onDelete, overlay = false }) {
@@ -30,20 +61,7 @@ export function CardBody({ job, onEdit, onDelete, overlay = false }) {
             </p>
           )}
         </div>
-        {job.linkedinUrl && (
-          <a
-            href={job.linkedinUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onPointerDown={stop}
-            onClick={stop}
-            className="shrink-0 rounded p-1 text-[#0A66C2] hover:bg-blue-50 dark:text-sky-400 dark:hover:bg-slate-800"
-            title="Open LinkedIn job posting"
-            aria-label={`Open LinkedIn posting for ${job.role} at ${job.company}`}
-          >
-            <LinkedInIcon />
-          </a>
-        )}
+        {job.linkedinUrl && <PostingLink job={job} />}
       </div>
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -68,7 +86,7 @@ export function CardBody({ job, onEdit, onDelete, overlay = false }) {
           <div className="flex gap-0.5 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
             <button
               type="button"
-              onPointerDown={stop}
+              {...isolate}
               onClick={(e) => { stop(e); onEdit(job); }}
               className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               aria-label="Edit job"
@@ -78,7 +96,7 @@ export function CardBody({ job, onEdit, onDelete, overlay = false }) {
             </button>
             <button
               type="button"
-              onPointerDown={stop}
+              {...isolate}
               onClick={(e) => { stop(e); onDelete(job); }}
               className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
               aria-label="Delete job"
@@ -100,6 +118,10 @@ export default function JobCard({ job, onEdit, onDelete }) {
       ref={setNodeRef}
       {...attributes}
       {...listeners}
+      // dnd-kit sets role="button", but the card contains its own buttons and
+      // a link; a button may not contain interactive controls, so use a group.
+      role="group"
+      aria-roledescription="draggable job card"
       onDoubleClick={() => onEdit(job)}
       className={`touch-none outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-indigo-500 ${isDragging ? 'opacity-30' : ''}`}
       aria-label={`${job.company}, ${job.role}. Press space to pick up and move.`}

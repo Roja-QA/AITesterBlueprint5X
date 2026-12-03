@@ -15,6 +15,10 @@ npm run dev        # opens http://localhost:5173
 
 Keep that terminal open while you use the app (`Ctrl+C` stops it). Production build: `npm run build`, then `npm run preview`.
 
+**Always use http://localhost:5173.** Browser data belongs to the exact address, so the same app on another port would open with an empty board. The dev server is pinned to 5173: if that port is busy it stops with `Port 5173 is already in use` instead of moving elsewhere. Close the other server (or its terminal) and run `npm run dev` again.
+
+**Windows PowerShell:** if `npm` fails with *running scripts is disabled* / *UnauthorizedAccess*, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or use `npm.cmd run dev`.
+
 ## Features
 
 - **Board** with 6 columns: Wishlist → Applied → Follow-up → Interview → Offer → Rejected, each with a live count and its own scroll
@@ -28,7 +32,10 @@ Keep that terminal open while you use the app (`Ctrl+C` stops it). Production bu
 - **Search** by company or role (`/` focuses it), **sort** each column by date
 - **Light/dark mode**, **export** to JSON and **import** from JSON (accepts both CareerFlow and old Job Tracker backups)
 
-Shortcuts: `N` adds a job, `/` focuses search, `Esc` closes dialogs, double-click a card to edit it.
+- **Several tabs at once:** changes appear in every open tab. Saving an edit applies only the fields you changed to the latest saved copy, so a stale tab can't erase another tab's work. Editing a job deleted elsewhere is refused with a message.
+- **Storage status:** the app asks the browser to protect its data. If the browser declines, a note under the search bar suggests exporting backups.
+
+Shortcuts: `N` adds a job, `/` focuses search, `Esc` closes dialogs, double-click a card to edit it. Shortcuts ignore Ctrl/Alt/Cmd combinations.
 
 ### Date rules
 
@@ -83,11 +90,13 @@ src/
   services/jobModel.js      job record rules: create, update, move, upgrade, import checks
   hooks/useJobs.js          jobs state backed by IndexedDB
   hooks/useHashRoute.js     page navigation through the URL hash (#/board)
+  hooks/usePersistentStorage.js  asks the browser to keep the data and reports the answer
   pages/BoardPage.jsx       Kanban board and drag-and-drop
   components/
     AppNav.jsx              page tabs
     Column.jsx, JobCard.jsx board column and card
     JobFormModal.jsx        add/edit form with validation
+    ErrorBoundary.jsx       recovery screen for unexpected errors
     ConfirmDialog.jsx, Modal.jsx, Icons.jsx
 ```
 

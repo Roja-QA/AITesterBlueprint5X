@@ -9,4 +9,3 @@ export const STATUSES = [
 
 export const STATUS_BY_ID = Object.fromEntries(STATUSES.map((s) => [s.id, s]));
 
-export const DEFAULT_RESUMES = ['SDE_Resume_v3', 'QA_Lead_Resume'];

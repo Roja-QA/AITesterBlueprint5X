@@ -72,6 +72,32 @@ export async function saveJob(job) {
   return job;
 }
 
+export class JobNotFoundError extends Error {
+  constructor() {
+    super('This job was deleted in another tab.');
+    this.name = 'JobNotFoundError';
+  }
+}
+
+/**
+ * Read-modify-write in one transaction: `mutate` receives the latest stored
+ * record, so a change saved meanwhile in another tab is never overwritten
+ * by a stale copy held in this tab.
+ */
+export async function updateJobInDb(id, mutate) {
+  const db = await getDb();
+  const tx = db.transaction(JOBS, 'readwrite');
+  const current = await tx.store.get(id);
+  if (!current) {
+    await tx.done; // nothing was written; let the transaction finish cleanly
+    throw new JobNotFoundError();
+  }
+  const next = mutate(current);
+  await tx.store.put(next);
+  await tx.done;
+  return next;
+}
+
 export async function removeJob(id) {
   return (await getDb()).delete(JOBS, id);
 }

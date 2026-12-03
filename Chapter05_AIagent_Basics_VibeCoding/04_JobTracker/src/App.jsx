@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_RESUMES } from './constants.js';
 import { DB_VERSION } from './db.js';
 import { createJob, moveJob, normalizeImportedJob, todayISO, updateJob } from './services/jobModel.js';
 import { useJobs } from './hooks/useJobs.js';
 import { useHashRoute } from './hooks/useHashRoute.js';
+import { usePersistentStorage } from './hooks/usePersistentStorage.js';
 import AppNav from './components/AppNav.jsx';
 import BoardPage from './pages/BoardPage.jsx';
 import JobFormModal from './components/JobFormModal.jsx';
@@ -27,13 +27,14 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export default function App() {
   const [toast, setToast] = useState(null);
   const notify = useCallback((msg, tone = 'ok') => setToast({ msg, tone, key: Date.now() }), []);
-  const { jobs, status: dbStatus, error: dbError, upsert, remove, replaceAll } = useJobs(notify);
+  const { jobs, status: dbStatus, error: dbError, add, update, remove, replaceAll } = useJobs(notify);
 
   const [route, navigate] = useHashRoute(ROUTES, 'board');
   const [query, setQuery] = useState('');
   const [form, setForm] = useState({ open: false, job: null, status: 'wishlist' });
   const [confirm, setConfirm] = useState(null); // { title, message, confirmLabel, tone, onConfirm }
   const [theme, toggleTheme] = useTheme();
+  const storage = usePersistentStorage();
   const fileRef = useRef(null);
   const searchRef = useRef(null);
 
@@ -51,6 +52,7 @@ export default function App() {
     const onKey = (e) => {
       const tag = e.target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || form.open || confirm) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser/OS shortcuts alone
       if (e.key === '/' && route === 'board') { e.preventDefault(); searchRef.current?.focus(); }
       if (e.key === 'n') { e.preventDefault(); openForm(); }
     };
@@ -58,21 +60,28 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey);
   }, [form.open, confirm, route, openForm]);
 
+  // Suggestions come only from resume names the user has actually entered.
   const resumeOptions = useMemo(() => {
-    const set = new Set(DEFAULT_RESUMES);
+    const set = new Set();
     jobs.forEach((j) => j.resume && set.add(j.resume));
     return [...set].sort((a, b) => a.localeCompare(b));
   }, [jobs]);
 
   // ----- CRUD -----
-  const handleSave = async (data) => {
-    const isEdit = Boolean(form.job);
-    const job = isEdit ? updateJob(form.job, data) : createJob(data);
+  /** `changes` holds only the fields edited in the form, applied to the latest stored record. */
+  const handleSave = async (data, changes) => {
+    const original = form.job;
     closeForm();
-    if (await upsert(job)) notify(isEdit ? 'Job updated' : `Added ${job.company}`);
+    if (!original) {
+      const job = createJob(data);
+      if (await add(job)) notify(`Added ${job.company}`);
+      return;
+    }
+    if (!Object.keys(changes).length) return;
+    if (await update(original.id, (latest) => updateJob(latest, changes))) notify('Job updated');
   };
 
-  const handleMove = (job, status) => upsert(moveJob(job, status));
+  const handleMove = (job, status) => update(job.id, (latest) => moveJob(latest, status));
 
   const askDelete = (job) =>
     setConfirm({
@@ -201,6 +210,20 @@ export default function App() {
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {q ? `Showing ${matchCount} of ${plural(jobs.length, 'job')} matching “${query.trim()}”` : `${plural(jobs.length, 'job')} · stored locally in your browser`}
           </p>
+          {storage === 'persisted' && (
+            <span className="text-xs text-emerald-700 dark:text-emerald-400" title="The browser has agreed not to clear CareerFlow data automatically.">
+              ● Storage protected
+            </span>
+          )}
+          {storage === 'not-persisted' && (
+            <span
+              data-testid="storage-warning"
+              className="rounded-md bg-amber-50 px-2 py-0.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+              title="The browser did not grant persistent storage, so it may clear site data when the disk is nearly full. Use Export to keep a backup file."
+            >
+              Browser may clear data when disk space is low · Export a backup regularly
+            </span>
+          )}
         </div>
       )}
 

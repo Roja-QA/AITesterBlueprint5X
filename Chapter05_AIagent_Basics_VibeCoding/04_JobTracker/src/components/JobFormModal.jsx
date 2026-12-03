@@ -99,7 +99,10 @@ function JobForm({ job, initialStatus, resumeOptions, onClose, onSave }) {
       document.getElementById(`job-${Object.keys(errs)[0]}`)?.focus();
       return;
     }
-    onSave({ ...form, appliedAt: form.status === 'wishlist' ? '' : form.appliedAt });
+    const data = { ...form, appliedAt: form.status === 'wishlist' ? '' : form.appliedAt };
+    // Only edited fields are sent, so edits made meanwhile in another tab to other fields survive.
+    const changes = Object.fromEntries(FIELDS.filter((k) => data[k] !== initial[k]).map((k) => [k, data[k]]));
+    onSave(data, changes);
   };
 
   const err = (k) => ({ 'aria-invalid': Boolean(errors[k]) || undefined, 'aria-describedby': errors[k] ? `job-${k}-error` : undefined });
@@ -107,15 +110,15 @@ function JobForm({ job, initialStatus, resumeOptions, onClose, onSave }) {
 
   return (
     <Modal open onClose={requestClose} labelledBy="job-form-title" size="max-w-2xl">
-      <form onSubmit={handleSubmit} noValidate>
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+      <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
           <h2 id="job-form-title" className="text-base font-semibold">{isEdit ? 'Edit job' : 'Add job'}</h2>
           <button type="button" onClick={requestClose} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800" aria-label="Close">
             <CloseIcon />
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 px-5 py-4 sm:grid-cols-2">
+        <div className="thin-scroll grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto px-5 py-4 sm:grid-cols-2">
           <Field label="Company name" htmlFor="job-company" required error={errors.company}>
             <input id="job-company" ref={firstRef} className={inputCls(errors.company)} value={form.company} onChange={set('company')} placeholder="e.g. Wingify" {...err('company')} />
           </Field>
@@ -174,7 +177,7 @@ function JobForm({ job, initialStatus, resumeOptions, onClose, onSave }) {
           </Field>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
           {/* Distinct keys stop React reusing the clicked "Keep editing" button as the
               submit button mid-click, which would submit the form. */}
           {confirmDiscard ? (

@@ -10,6 +10,7 @@ export const DownloadIcon = (p) => (<svg {...base} {...p}><path d="M12 3v12M7 10
 export const UploadIcon = (p) => (<svg {...base} {...p}><path d="M12 21V9M7 14l5-5 5 5M5 3h14" /></svg>);
 export const SortIcon = (p) => (<svg {...base} {...p}><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" /></svg>);
 export const CloseIcon = (p) => (<svg {...base} {...p}><path d="M18 6 6 18M6 6l12 12" /></svg>);
+export const ExternalLinkIcon = (p) => (<svg {...base} {...p}><path d="M14 4h6v6M20 4 10 14M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" /></svg>);
 export const CalendarIcon = (p) => (<svg {...base} {...p}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 11h18" /></svg>);
 export const LinkedInIcon = ({ className = '', ...p }) => (
   <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" className={className} {...p}>
