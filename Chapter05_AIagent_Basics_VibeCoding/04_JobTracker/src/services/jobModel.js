@@ -39,7 +39,8 @@ export function newId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-const str = (v) => (v == null ? '' : String(v));
+// Only text and numbers count as values: an object or array from a bad import becomes ''.
+const str = (v) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
 const validStatus = (s) => (STATUS_BY_ID[s] ? s : 'wishlist');
 
 /** A job cannot be applied to before it was saved. */

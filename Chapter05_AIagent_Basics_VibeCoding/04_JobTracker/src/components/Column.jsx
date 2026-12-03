@@ -47,7 +47,7 @@ export default function Column({ status, jobs, sortOrder, onToggleSort, onAdd, o
           <JobCard key={job.id} job={job} onEdit={onEdit} onDelete={onDelete} />
         ))}
         {jobs.length === 0 && (
-          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-slate-300 py-8 text-xs text-slate-400 dark:border-slate-700 dark:text-slate-500">
+          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-slate-300 py-8 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-500">
             {filtered ? 'No matches' : 'Drop cards here'}
           </div>
         )}

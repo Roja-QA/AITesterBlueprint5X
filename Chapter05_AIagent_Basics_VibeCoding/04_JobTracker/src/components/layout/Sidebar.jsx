@@ -67,7 +67,7 @@ export default function Sidebar({ route, onNavigate, onAddJob, theme, onToggleTh
       <nav aria-label="Main" className="thin-scroll flex-1 space-y-5 overflow-y-auto px-2">
         {NAV_GROUPS.map((group) => (
           <div key={group.label}>
-            <h2 className="mb-1 px-3 text-[11px] font-semibold tracking-wider text-slate-400 uppercase dark:text-slate-500">{group.label}</h2>
+            <h2 className="mb-1 px-3 text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-500">{group.label}</h2>
             <ul className="space-y-0.5">
               {group.items.map((item) => <NavItem key={item.id} item={item} active={item.id === route} onNavigate={onNavigate} />)}
             </ul>

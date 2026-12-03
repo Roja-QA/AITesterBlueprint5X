@@ -1,8 +1,10 @@
 import { ExternalLinkIcon, LinkedInIcon } from './Icons.jsx';
 
+/** Host of an http(s) address, or '' for anything else (including javascript: or data: links from an imported file). */
 function hostOf(url) {
   try {
-    return new URL(url).hostname.replace(/^www\./, '');
+    const u = new URL(url);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.hostname.replace(/^www\./, '') : '';
   } catch {
     return '';
   }
@@ -11,8 +13,9 @@ function hostOf(url) {
 /** Opens the original job posting: LinkedIn icon for LinkedIn URLs, a generic link icon otherwise. */
 export default function PostingLink({ job, className = '', ...props }) {
   const host = hostOf(job.linkedinUrl);
+  if (!host) return null;
   const isLinkedIn = host === 'linkedin.com' || host.endsWith('.linkedin.com');
-  const site = isLinkedIn ? 'LinkedIn' : host || 'job site';
+  const site = isLinkedIn ? 'LinkedIn' : host;
   return (
     <a
       href={job.linkedinUrl}

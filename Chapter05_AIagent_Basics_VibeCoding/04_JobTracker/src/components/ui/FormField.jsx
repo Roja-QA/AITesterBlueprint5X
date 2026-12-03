@@ -16,7 +16,7 @@ export function FormField({ label, htmlFor, required, error, hint, children, cla
       <label htmlFor={htmlFor} className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
         {label}
         {required && <span className="text-rose-500"> *</span>}
-        {!required && <span className="font-normal text-slate-400"> (optional)</span>}
+        {!required && <span className="font-normal text-slate-500 dark:text-slate-400"> (optional)</span>}
       </label>
       {children}
       {error ? (
