@@ -10,6 +10,14 @@ export function isValidEmail(value) {
   return EMAIL_RE.test(value);
 }
 
+/** Phone: digits with optional +, spaces, dashes, dots and brackets; 7–15 digits. */
+export function isValidPhone(value) {
+  const v = String(value).trim();
+  if (!/^\+?[\d\s\-().]+$/.test(v)) return false;
+  const digits = v.replace(/\D/g, '').length;
+  return digits >= 7 && digits <= 15;
+}
+
 export function isValidUrl(value) {
   try {
     const u = new URL(value);
@@ -42,6 +50,10 @@ export function validateJobForm(f, today = todayISO()) {
   }
   if (text('contactEmail') && !isValidEmail(text('contactEmail'))) {
     errors.contactEmail = 'Enter a valid email address, e.g. priya@company.com';
+  }
+
+  if (text('contactPhone') && !isValidPhone(text('contactPhone'))) {
+    errors.contactPhone = 'Enter a phone number with 7 to 15 digits, e.g. +91 98765 43210';
   }
 
   // Dates
@@ -88,6 +100,16 @@ export function normalizeUrl(value) {
 }
 
 const normText = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * Other jobs at the same company (case and spacing ignored). Not a duplicate
+ * on its own (people apply for several roles), so the form only mentions it.
+ */
+export function findSameCompany(jobs, candidate, excludeId = null) {
+  const company = normText(candidate.company);
+  if (!company) return [];
+  return jobs.filter((j) => j.id !== excludeId && normText(j.company) === company);
+}
 
 /**
  * Existing jobs that look like the same posting: same posting URL, or the

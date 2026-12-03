@@ -1,5 +1,4 @@
-import { ACTIVE_STATUSES } from './constants.js';
-import { primaryDate, todayISO } from './services/jobModel.js';
+import { isOpenJob, nextFollowUp, primaryDate, todayISO } from './services/jobModel.js';
 
 export function daysSince(dateStr) {
   if (!dateStr) return null;
@@ -30,16 +29,19 @@ export function dateLine(job) {
 }
 
 /**
- * Follow-up label and tone. Overdue/today only matter while the application
- * is still active; for Offer/Rejected the date is shown neutrally.
+ * Label and tone for a job's next scheduled follow-up. Overdue / today only
+ * matter while the application is open; on a closed one (Rejected,
+ * Withdrawn, an accepted or declined offer) the date is shown neutrally.
  */
-export function followUpInfo(job) {
-  if (!job.followUpDate) return null;
-  const today = todayISO();
-  const active = ACTIVE_STATUSES.has(job.status);
-  if (active && job.followUpDate < today) return { label: `Follow-up overdue · ${formatDay(job.followUpDate)}`, tone: 'danger' };
-  if (active && job.followUpDate === today) return { label: 'Follow up today', tone: 'warning' };
-  return { label: `Follow up ${formatDay(job.followUpDate)}`, tone: 'neutral' };
+export function followUpInfo(job, today = todayISO()) {
+  const next = nextFollowUp(job);
+  if (!next) return null;
+  const open = isOpenJob(job);
+  const more = (job.followUps || []).filter((f) => f.status === 'scheduled').length - 1;
+  const extra = more > 0 ? ` (+${more})` : '';
+  if (open && next.dueDate < today) return { label: `Follow-up overdue · ${formatDay(next.dueDate)}${extra}`, tone: 'danger', followUp: next };
+  if (open && next.dueDate === today) return { label: `Follow up today${extra}`, tone: 'warning', followUp: next };
+  return { label: `Follow up ${formatDay(next.dueDate)}${extra}`, tone: 'neutral', followUp: next };
 }
 
 /** Sort comparator by the card's date, falling back to createdAt. */

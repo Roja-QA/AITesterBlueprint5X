@@ -13,15 +13,18 @@
  *   interview date (an offer implies the interviews happened).
  * - Interview attended: the interview date has arrived (and, when a time was
  *   given, that time has passed). Scheduled: still ahead.
- * - Follow-up completed: one per "Follow-up done", on the day it was done.
+ * - Follow-up completed: one per follow-up marked done, on the day it was done.
+ * - Pending follow-ups: scheduled follow-ups on open applications (outcome
+ *   In Progress or No Response, not Rejected); overdue = due before today.
  * - Application → interview = applications in the period that reached
  *   interview ÷ applications in the period.
  * - Interview → offer = of those, the ones that reached Offer ÷ the ones that
  *   reached interview.
  * Weeks start on Monday. All days are the browser's local calendar days.
  */
-import { ACTIVE_STATUSES, STATUSES, STATUS_BY_ID } from '../constants.js';
-import { isDateString, toLocalDate } from './jobModel.js';
+import { STATUSES } from '../constants.js';
+import { isDateString, toLocalDate } from './core.js';
+import { TIMELINE_TYPES, isOpenJob } from './jobModel.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -107,7 +110,8 @@ export function jobFacts(job, now = new Date()) {
     offerDate: firstDate(job, 'offer'),
     rejectedDate: firstDate(job, 'rejected'),
     interview: wishlist ? null : interviewState(job, now),
-    followUpDays: (job.followUpLog || []).map((e) => toLocalDate(e.doneAt)).filter(Boolean),
+    followUpDays: (job.followUps || []).filter((f) => f.status === 'done').map((f) => toLocalDate(f.doneAt)).filter(Boolean),
+    open: isOpenJob(job),
   };
 }
 
@@ -132,9 +136,12 @@ export function computeKpis(facts, range, now = new Date()) {
     if (inRange(f.savedAt, range)) k.saved += 1;
     if (inRange(f.appliedAt, range)) k.applied += 1;
     if (j.status === 'wishlist') k.wishlist += 1;
-    if (j.followUpDate && ACTIVE_STATUSES.has(j.status)) {
-      k.pendingFollowUps += 1;
-      if (j.followUpDate < today) k.overdueFollowUps += 1;
+    if (f.open) {
+      for (const fu of j.followUps || []) {
+        if (fu.status !== 'scheduled') continue;
+        k.pendingFollowUps += 1;
+        if (fu.dueDate < today) k.overdueFollowUps += 1;
+      }
     }
     if (f.interview === 'upcoming' && j.status !== 'rejected') k.interviewsScheduled += 1;
     if (j.status === 'interview' && !j.interviewDate) k.interviewsWithoutDate += 1;
@@ -284,54 +291,43 @@ export function conversion(facts, range) {
 }
 
 // ---------- Recent activity ----------
-const STATUS_EVENT = {
-  applied: { type: 'applied', label: 'Application submitted' },
-  followup: { type: 'status', label: 'Moved to Follow-up' },
-  interview: { type: 'interview', label: 'Interview scheduled' },
-  offer: { type: 'offer', label: 'Offer received' },
-  rejected: { type: 'rejected', label: 'Marked as rejected' },
-  wishlist: { type: 'status', label: 'Moved back to Wishlist' },
+/** Icon group for each timeline event type. */
+const ACTIVITY_ICON = {
+  wishlist_added: 'added',
+  applied: 'applied',
+  status_changed: 'status',
+  outcome_changed: 'status',
+  withdrawn: 'status',
+  followup_scheduled: 'followup',
+  followup_rescheduled: 'followup',
+  followup_completed: 'followup',
+  followup_cancelled: 'followup',
+  recruiter_contacted: 'contact',
+  note: 'note',
+  interview_scheduled: 'interview',
+  interview_rescheduled: 'interview',
+  interview_cancelled: 'interview',
+  interview_completed: 'interview',
+  offer_received: 'offer',
+  rejected: 'rejected',
 };
 
+/** Milestones read best by name ("Offer received"); other events by their description. */
+const NAMED = new Set(['wishlist_added', 'applied', 'offer_received', 'rejected', 'withdrawn']);
+
 /**
- * Activity feed from real timestamps, newest first. Each status-history entry
- * is one event; the first entry is "Job added" (plus "Application submitted"
- * when the job was added straight into a later status). Only the first move
- * into Applied / Interview / Offer gets that milestone's name; a later return
- * to the same status reads "Moved back to …", so nothing looks counted twice.
- * Migrated history has no real time, so those jobs only contribute "Job added"
- * at their creation time.
+ * Activity feed from every job's timeline, newest first. Events converted
+ * from older records whose real time is unknown (flagged `migrated`) are
+ * left out, so nothing appears on a day it didn't happen.
  */
 export function buildActivity(jobs) {
   const events = [];
   for (const job of jobs) {
-    const ref = { id: job.id, company: job.company, role: job.role, interviewDate: job.interviewDate || '', interviewTime: job.interviewTime || '' };
-    const history = job.statusHistory || [];
-    const migrated = !history.length || history.some((h) => h.migrated);
-    const push = (type, label, at, seq, extra = {}) => {
-      if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) return;
-      events.push({ id: `${job.id}:${seq}`, type, label, at, date: toLocalDate(at), job: ref, ...extra });
-    };
-    if (migrated) {
-      push('added', 'Job added', job.createdAt, 'added');
-    } else {
-      const seen = new Set();
-      history.forEach((h, i) => {
-        const repeat = seen.has(h.status);
-        seen.add(h.status);
-        if (i === 0) {
-          push('added', h.status === 'wishlist' ? 'Saved to Wishlist' : `Job added to ${STATUS_BY_ID[h.status]?.label ?? h.status}`, h.at, 'h0');
-          if (h.status !== 'wishlist' && STATUS_EVENT[h.status]) push(STATUS_EVENT[h.status].type, STATUS_EVENT[h.status].label, h.at, 'h0s', { order: 1 });
-          return;
-        }
-        const e = STATUS_EVENT[h.status];
-        if (!e) return;
-        if (repeat && h.status !== 'wishlist') push('status', `Moved back to ${STATUS_BY_ID[h.status].label}`, h.at, `h${i}`, { order: 1 });
-        else push(e.type, e.label, h.at, `h${i}`, { order: 1 });
-      });
+    const ref = { id: job.id, company: job.company, role: job.role };
+    for (const e of job.timeline || []) {
+      if (e.migrated || typeof e.at !== 'string' || Number.isNaN(Date.parse(e.at))) continue;
+      events.push({ id: `${job.id}:${e.id}`, type: e.type, icon: ACTIVITY_ICON[e.type] || 'status', label: NAMED.has(e.type) ? TIMELINE_TYPES[e.type] : e.description, notes: e.notes, at: e.at, date: toLocalDate(e.at), job: ref });
     }
-    (job.followUpLog || []).forEach((f, i) => push('followup', 'Follow-up completed', f.doneAt, `f${i}`, { due: f.due || '' }));
   }
-  // Newest first; at equal times the status event sits above "Job added".
-  return events.sort((a, b) => b.at.localeCompare(a.at) || (b.order || 0) - (a.order || 0));
+  return events.sort((a, b) => b.at.localeCompare(a.at));
 }

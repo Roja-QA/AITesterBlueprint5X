@@ -28,8 +28,9 @@ The sidebar groups pages under **My job search**, **My career tools** and **Sett
 | Overview | Dashboard: daily tracker and goals, KPIs, charts, recent activity (`#/overview`) |
 | My Applications | Kanban board (default page, `#/applications`) |
 | Saved Jobs / Wishlist | List of Wishlist jobs with search and *Mark applied* (`#/wishlist`) |
+| Follow-up Reminders | Overdue, due today, upcoming and completed follow-ups across all jobs (`#/follow-ups`) |
 | Settings & Data Backup | Theme, export/restore, storage status, shortcuts (`#/settings`) |
-| Interview Calendar, Follow-up Reminders, My Resumes, Job Match Analyzer, Interview Preparation, My Offers | Shown greyed out with a **Soon** label until their stage is built |
+| Interview Calendar, My Resumes, Job Match Analyzer, Interview Preparation, My Offers | Shown greyed out with a **Soon** label until their stage is built |
 
 Old `#/board` links still open My Applications.
 
@@ -37,15 +38,26 @@ Old `#/board` links still open My Applications.
 
 - **Board** with 6 columns: Wishlist → Applied → Follow-up → Interview → Offer → Rejected, each with a live count and its own scroll
 - **Drag and drop** between columns: mouse, touch (press and hold) and keyboard (focus a card, press Space, use the arrow keys, Space to drop)
-- **Add / edit** with one shared form, grouped into Job, Application, Contact and Details. It checks:
+- **Add / edit** with one shared form, grouped into Job, Application, Recruiter and Details. It checks:
   - required company name and job title
-  - posting URL and contact email format
-  - dates: not in the future; follow-up not before the saved/applied date
-  - **duplicates:** the same posting URL, or the same company and job title (case and spacing ignored). You see which job matches and can go back or *Save anyway*.
-- **Job details:** company, title, posting URL (LinkedIn or any site), source, location, status, resume used, salary, next follow-up date, contact name and email, job description, notes
-- **Cards** show company, title, location, source, status, resume, salary, follow-up date (highlighted when due today or overdue) and the application date with days since applying
+  - posting URL, recruiter email and phone (7–15 digits) format
+  - dates: not in the future; first follow-up not before the saved/applied date
+  - **duplicates:** the same posting URL, or the same company and job title (case and spacing ignored). You see which job matches and can go back or *Save anyway*. Another job at the same company (different title) is mentioned under the company name.
+- **Job details:** company, title, posting URL (LinkedIn or any site), where you found it, where you applied, location, status, outcome, resume used, salary, first follow-up (when adding), recruiter name, email and phone, job description, notes
+- **Cards** show company, title, location, source, status, outcome (when not In Progress), resume, salary, the next follow-up (highlighted when due today or overdue; "+2" when more are scheduled) and the application date with days since applying
 - **Separate dates:** *Date saved* and *Date applied*. Wishlist cards show "Saved 3 Dec"; other columns show "Applied 3 Dec · 5d ago"
 - **Status history:** every status change (drag or form) is recorded with a timestamp, for later analytics
+
+### Application management (Stage 3)
+
+- **Sources:** two fields, *Found on* and *Applied through*, each one of LinkedIn, Naukri, Indeed, Glassdoor, Company Career Page, Referral or Other (with your own name, e.g. Instahyre). Older "Company website" values were renamed to Company Career Page; other text you typed is kept and grouped under Other.
+- **Outcomes:** In Progress, No Response, Offer Accepted, Offer Declined, Rejected, Withdrawn. The Rejected column and the Rejected outcome always go together: choosing one sets the other, and undoing a rejection returns the card to the column it was in. **No Response is never turned into Rejected automatically.** Withdrawn, Offer Accepted, Offer Declined and Rejected close the application, so its follow-ups stop counting as due.
+- **Details panel** (history icon on a card or Wishlist row, or a company in Recent activity): outcome with an optional note, recruiter contact links, follow-ups and the timeline.
+- **Follow-ups:** schedule as many as you need, each with notes. *Done* records how it went and can schedule the next one; *Reschedule* keeps every previous date with its reason; *Cancel* keeps the follow-up as cancelled. Nothing is deleted.
+- **Follow-up Reminders page:** Overdue, Due today, Upcoming and Completed, plus follow-ups on closed applications and cancelled ones. The sidebar shows how many are overdue or due today. Reminders appear only inside CareerFlow while it is open; **no notifications are sent when the browser is closed.**
+- **Timeline:** a chronological history per job. Recorded automatically: job added to Wishlist, application submitted, status changed (with previous and new status), follow-up scheduled / rescheduled / completed / cancelled, interview scheduled / moved / removed, offer received, application rejected, application withdrawn, outcome changed. Added by hand: recruiter contacted, interview completed, note (with an optional past date). Each event has a timestamp, type, description, notes and, where it applies, previous and new status and outcome. A status or outcome change made in the edit form can carry a note.
+- **No duplicate events:** each action adds one event (moving to Interview and setting the date in one save is a single "Interview scheduled"); repeating an action that is already done (double click, two tabs) adds nothing.
+- **Filters** on My Applications: company, job title, status (shows only that column), source (found on or applied through), outcome, application date range and follow-up date range. They combine with search; *Clear filters* resets them.
 - **Unsaved-changes protection:** closing an edited form asks before discarding
 - **Delete** with a confirmation dialog
 - **Search** by company or role (`/` focuses it), **sort** each column by date
@@ -66,8 +78,9 @@ Everything is worked out from the jobs stored in IndexedDB; nothing is hard-code
 - **Date filter** (Today, This week, This month, All time, Custom) for the KPIs, charts and activity. Cards marked **Now** show the current state.
 - **KPIs:** jobs saved, Wishlist, applications, pending follow-ups (with overdue), interviews scheduled, offers, rejections.
 - **Charts:** jobs by status, applications by source, conversion (application → interview, interview → offer), resume performance.
-- **Recent activity** from real timestamps; click a company to open the job.
-- **Follow-up done:** a *Done* button next to a card's follow-up date records the follow-up and asks for the next date.
+- **Recent activity** from the job timelines; click a company to open its details panel. Events converted from older records whose real time is unknown are left out.
+- **Applications by source** can be grouped by *Found on* or *Applied through*.
+- **Follow-up done:** a *Done* button next to a card's follow-up completes that follow-up, with optional notes and the next date.
 - **Interview date and time** on the form (shown for Interview, Offer and Rejected). The card shows "Interview 10 Dec · 2:30 PM".
 
 How the numbers are counted:
@@ -79,7 +92,8 @@ How the numbers are counted:
 | Offers, rejections | once, on the day the job first moved to that status. Jobs from the original Job Tracker have no move dates, so they count only in *All time* |
 | Reached interview | the job was ever in Interview or Offer, or has an interview date |
 | Interview attended / scheduled | attended once the date (and time, if given) has passed; scheduled while still ahead |
-| Follow-ups completed | one per *Done*, on the day it was marked |
+| Follow-ups completed | one per follow-up marked done, on the day it was marked |
+| Pending follow-ups | scheduled follow-ups on open applications (In Progress or No Response, not Rejected); overdue = due before today |
 | Application → interview | applications in the period that reached interview ÷ applications in the period |
 | Interview → offer | of those, the ones that reached Offer ÷ the ones that reached interview |
 
@@ -91,7 +105,7 @@ How the numbers are counted:
 
 ## Data
 
-IndexedDB database `job-tracker` (the name is kept from the original app so existing data is found). Current version: **2**.
+IndexedDB database `job-tracker` (the name is kept from the original app so existing data is found). Current version: **4**.
 
 | Store     | Key  | Contents |
 |-----------|------|----------|
@@ -106,15 +120,17 @@ IndexedDB database `job-tracker` (the name is kept from the original app so exis
 | id             | UUID |
 | company, role  | string, required |
 | linkedinUrl    | http(s) URL or empty |
-| source         | string, e.g. LinkedIn, Naukri, Referral |
+| source         | where the job was found: a listed source or your own text |
+| appliedVia     | where the application was sent: same choices; empty while in Wishlist |
 | location       | string |
 | resume         | string |
 | salary         | string |
 | jobDescription | string |
 | notes          | string |
-| contactName, contactEmail | string; email format checked |
-| followUpDate   | `YYYY-MM-DD` or empty |
-| followUpLog    | `[{ due, doneAt }]`, one entry per completed follow-up |
+| contactName, contactEmail, contactPhone | the recruiter; email and phone format checked |
+| followUps      | `[{ id, dueDate, notes, status: scheduled \| done \| cancelled, createdAt, doneAt, doneNotes, cancelledAt, reschedules: [{ from, to, at, notes }] }]` |
+| timeline       | `[{ id, at, type, description, notes, fromStatus, toStatus, fromOutcome, toOutcome, followUpId, migrated? }]`, oldest first |
+| outcome        | `in_progress` \| `no_response` \| `offer_accepted` \| `offer_declined` \| `rejected` \| `withdrawn` |
 | interviewDate, interviewTime | `YYYY-MM-DD` and `HH:MM`, or empty |
 | status         | `wishlist` \| `applied` \| `followup` \| `interview` \| `offer` \| `rejected` |
 | savedAt        | `YYYY-MM-DD` |
@@ -122,7 +138,7 @@ IndexedDB database `job-tracker` (the name is kept from the original app so exis
 | statusHistory  | `[{ status, at, migrated? }]` |
 | createdAt, updatedAt | ISO timestamps |
 
-`contactName`, `contactEmail`, `followUpDate`, `followUpLog`, `interviewDate` and `interviewTime` were added without changing job records in a migration. Older records simply don't have them and are read as empty.
+All timestamps (`at`, `createdAt`, `doneAt`…) are ISO times; all calendar dates are your local `YYYY-MM-DD`. Follow-ups and timeline events live inside their job, so they are saved, exported and deleted together with it; a follow-up event's `followUpId` points at a follow-up of the same job.
 
 ### Migrations
 
@@ -132,7 +148,9 @@ Migrations live in `src/db.js` and run once, in order, when the app opens an old
 
 - **v2 → v3:** adds the `settings` store for daily goals. Job records are not touched.
 
-Backups exported from v3 also carry the daily goals; restoring an older backup leaves your goals as they are.
+- **v3 → v4 (Stage 3):** saves a snapshot of all jobs in `backups` (`pre-v4-…`), then converts each job: the completed-follow-up log and the next follow-up date become entries in `followUps`; a timeline is built from the status history and follow-ups (events whose real time is unknown are marked `migrated`); the outcome is set (Rejected for jobs in the Rejected column, In Progress otherwise); "Company website" sources become Company Career Page. Nothing you entered is dropped.
+
+Backups exported from v3 on also carry the daily goals; restoring an older backup leaves your goals as they are. Restoring a backup from any earlier version converts its jobs the same way as the migration.
 
 If another tab still has the old version open, the upgrade waits and the page says so.
 
@@ -143,10 +161,12 @@ src/
   App.jsx                   wires pages, form, dialogs, import/export, theme
   routes.js                 sidebar groups and pages (ready or "Soon")
   db.js                     IndexedDB access and versioned migrations
-  constants.js              statuses and their colours
+  constants.js              statuses, outcomes, job sources
   utils.js                  date labels, follow-up labels, sorting, search match
   index.css                 Tailwind setup and brand colour tokens (royal blue, soft purple)
-  services/jobModel.js      job record rules: create, update, move, upgrade, import checks
+  services/core.js          shared date, id and text helpers
+  services/jobModel.js      job record rules: create, update, move, outcomes, follow-ups, timeline, upgrade, import checks
+  services/filters.js       My Applications filters
   services/jobValidation.js form validation and duplicate detection
   services/analytics.js     dashboard calculations: ranges, KPIs, tracker, goals, series, conversion, activity
   hooks/useJobs.js          jobs state backed by IndexedDB
@@ -157,14 +177,17 @@ src/
   pages/ApplicationsPage.jsx  My Applications (header, search, board)
   pages/BoardPage.jsx       Kanban board and drag-and-drop
   pages/WishlistPage.jsx    Saved Jobs list
+  pages/FollowUpsPage.jsx   Follow-up Reminders
   pages/SettingsPage.jsx    Settings & Data Backup
   components/
     layout/AppShell.jsx     sidebar on desktop, menu drawer on tablet/phone
     layout/Sidebar.jsx      brand, Add job, grouped navigation, storage status, theme
-    ui/                     Button, StatusBadge, Tag, PageHeader, EmptyState, SearchInput, FormField, Segmented
+    ui/                     Button, StatusBadge, OutcomeBadge, Tag, PageHeader, EmptyState, SearchInput, FormField, Segmented
     charts/                 ColumnChart, BarList, Meter, ChartCard (with "View as table")
     dashboard/              ActivityTracker, KpiGrid, RangeFilter, ActivityFeed, GoalsDialog
-    FollowUpDoneDialog.jsx  records a completed follow-up and the next date
+    FollowUpDoneDialog.jsx  completes a follow-up with notes and the next date
+    JobPanel.jsx            details panel: outcome, recruiter, follow-ups, timeline
+    FiltersPanel.jsx        filters for My Applications
     Column.jsx, JobCard.jsx board column and card
     PostingLink.jsx         link to the original posting (LinkedIn or other site)
     JobFormModal.jsx        reusable add/edit form

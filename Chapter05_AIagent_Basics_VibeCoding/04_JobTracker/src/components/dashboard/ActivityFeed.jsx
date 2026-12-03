@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AwardIcon, BellIcon, BookmarkIcon, CalendarIcon, SendIcon, TrendIcon, XCircleIcon } from '../Icons.jsx';
+import { AwardIcon, BellIcon, BookmarkIcon, CalendarIcon, NoteIcon, PhoneIcon, SendIcon, TrendIcon, XCircleIcon } from '../Icons.jsx';
 import { formatDay, formatTime } from '../../utils.js';
 
 const ICONS = {
@@ -10,6 +10,8 @@ const ICONS = {
   interview: CalendarIcon,
   offer: AwardIcon,
   rejected: XCircleIcon,
+  contact: PhoneIcon,
+  note: NoteIcon,
 };
 const PAGE = 10;
 
@@ -30,10 +32,7 @@ export default function ActivityFeed({ events, today, yesterday, onOpenJob }) {
     <>
       <ol className="divide-y divide-slate-100 dark:divide-slate-800" aria-label="Recent activity">
         {events.slice(0, shown).map((e) => {
-          const Icon = ICONS[e.type] || TrendIcon;
-          const detail = e.type === 'interview' && e.job.interviewDate
-            ? ` for ${formatDay(e.job.interviewDate)}${e.job.interviewTime ? `, ${formatTime(e.job.interviewTime)}` : ''}`
-            : '';
+          const Icon = ICONS[e.icon] || TrendIcon;
           return (
             <li key={e.id} className="flex items-start gap-3 py-2.5">
               <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">
@@ -41,7 +40,7 @@ export default function ActivityFeed({ events, today, yesterday, onOpenJob }) {
               </span>
               <div className="min-w-0 flex-1 text-sm">
                 <p className="text-slate-800 dark:text-slate-100">
-                  <span className="font-medium">{e.label}{detail}</span>
+                  <span className="font-medium">{e.label}</span>
                   {' · '}
                   {onOpenJob ? (
                     <button type="button" onClick={() => onOpenJob(e.job.id)} className="rounded text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-300">

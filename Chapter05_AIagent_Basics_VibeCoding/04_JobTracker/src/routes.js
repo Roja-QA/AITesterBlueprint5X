@@ -12,7 +12,7 @@ export const NAV_GROUPS = [
       { id: 'applications', label: 'My Applications', icon: BoardIcon, ready: true },
       { id: 'wishlist', label: 'Saved Jobs / Wishlist', icon: BookmarkIcon, ready: true },
       { id: 'interviews', label: 'Interview Calendar', icon: CalendarIcon, ready: false, stage: 'Interviews' },
-      { id: 'follow-ups', label: 'Follow-up Reminders', icon: BellIcon, ready: false, stage: 'Follow-ups' },
+      { id: 'follow-ups', label: 'Follow-up Reminders', icon: BellIcon, ready: true },
     ],
   },
   {

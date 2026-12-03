@@ -7,8 +7,9 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * inside the dialog, and returns focus to the element that opened it.
  * The dialog never exceeds the window height; children can use flex layout
  * to keep their header and footer visible while the body scrolls.
+ * placement="right" shows it as a full-height panel on the right.
  */
-export default function Modal({ open, onClose, labelledBy, children, size = 'max-w-lg' }) {
+export default function Modal({ open, onClose, labelledBy, children, size = 'max-w-lg', placement = 'center' }) {
   const dialogRef = useRef(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -63,9 +64,10 @@ export default function Modal({ open, onClose, labelledBy, children, size = 'max
   }, [open]);
 
   if (!open) return null;
+  const right = placement === 'right';
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]"
+      className={`fixed inset-0 z-50 flex bg-slate-900/40 backdrop-blur-[2px] ${right ? 'justify-end' : 'items-center justify-center p-4'}`}
       onMouseDown={(e) => e.target === e.currentTarget && onCloseRef.current()}
     >
       <div
@@ -73,7 +75,7 @@ export default function Modal({ open, onClose, labelledBy, children, size = 'max
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        className={`flex max-h-full w-full ${size} flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900`}
+        className={`flex max-h-full w-full ${size} flex-col overflow-hidden border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 ${right ? 'h-full border-l' : 'rounded-xl border'}`}
       >
         {children}
       </div>

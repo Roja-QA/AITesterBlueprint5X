@@ -3,7 +3,7 @@ import { upgradeJobRecord } from './services/jobModel.js';
 
 // The database keeps its original name so existing data is found after the CareerFlow rename.
 const DB_NAME = 'job-tracker';
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 const JOBS = 'jobs';
 const BACKUPS = 'backups';
 const SETTINGS = 'settings';
@@ -44,6 +44,25 @@ async function migrate(db, oldVersion, tx) {
     // (daily goals). Job records are not changed, so no snapshot is needed;
     // the new optional job fields read as empty on older records.
     db.createObjectStore(SETTINGS, { keyPath: 'key' });
+  }
+
+  if (oldVersion >= 2 && oldVersion < 4) {
+    // v4: follow-ups become a list per job, each job gets a timeline and an
+    // outcome, sources use the new names. Snapshot the v2/v3 records first.
+    // (A database created at v1 or v2 in this same upgrade was already
+    // converted to the v4 shape by the v2 step above.)
+    const jobs = tx.objectStore(JOBS);
+    const existing = await jobs.getAll();
+    if (existing.length) {
+      await tx.objectStore(BACKUPS).put({
+        id: `pre-v4-${Date.now()}`,
+        fromVersion: oldVersion,
+        createdAt: new Date().toISOString(),
+        reason: 'Automatic snapshot before the Stage 3 (follow-ups and timeline) upgrade',
+        jobs: existing,
+      });
+    }
+    for (const job of existing) await jobs.put(upgradeJobRecord(job));
   }
 }
 

@@ -37,3 +37,7 @@ export const CheckIcon = icon(<path d="M20 6 9 17l-5-5" />);
 export const ClockIcon = icon(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>);
 export const TrendIcon = icon(<path d="M3 17l6-6 4 4 8-8M15 7h6v6" />);
 export const XCircleIcon = icon(<><circle cx="12" cy="12" r="9" /><path d="m15 9-6 6M9 9l6 6" /></>);
+export const PhoneIcon = icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z" />);
+export const NoteIcon = icon(<><path d="M4 4h16v12l-4 4H4Z" /><path d="M16 20v-4h4M8 9h8M8 13h5" /></>);
+export const FilterIcon = icon(<path d="M3 5h18l-7 8v6l-4 2v-8Z" />);
+export const HistoryIcon = icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></>);

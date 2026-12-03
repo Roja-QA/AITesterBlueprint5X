@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, TouchSensor, closestCorners, useSensor, useSensors } from '@dnd-kit/core';
 import { STATUSES, STATUS_BY_ID } from '../constants.js';
 import { compareByDate, matchesQuery } from '../utils.js';
+import { activeFilterCount, matchesFilters } from '../services/filters.js';
 import Column from '../components/Column.jsx';
 import { CardBody } from '../components/JobCard.jsx';
 
 const SORT_KEY = 'jt-sort';
 
 /** Kanban board: filtering, per-column sort and drag-and-drop between statuses. */
-export default function BoardPage({ jobs, query, onMove, onAdd, onEdit, onDelete, onFollowUpDone }) {
+export default function BoardPage({ jobs, query, filters, onMove, onAdd, onEdit, onDelete, onFollowUpDone, onDetails }) {
   const [sortOrders, setSortOrders] = useState(() => {
     try { return JSON.parse(localStorage.getItem(SORT_KEY)) || {}; } catch { return {}; }
   });
@@ -17,13 +18,15 @@ export default function BoardPage({ jobs, query, onMove, onAdd, onEdit, onDelete
   useEffect(() => localStorage.setItem(SORT_KEY, JSON.stringify(sortOrders)), [sortOrders]);
 
   const q = query.trim().toLowerCase();
+  const filtered = Boolean(q) || activeFilterCount(filters) > 0;
   const columns = useMemo(() => {
-    const visible = q ? jobs.filter((j) => matchesQuery(j, q)) : jobs;
-    return STATUSES.map((s) => ({
+    const visible = jobs.filter((j) => matchesQuery(j, q) && matchesFilters(j, filters));
+    // A status filter shows just that column.
+    return STATUSES.filter((s) => !filters.status || s.id === filters.status).map((s) => ({
       status: s,
       jobs: visible.filter((j) => j.status === s.id).sort(compareByDate(sortOrders[s.id] || 'newest')),
     }));
-  }, [jobs, q, sortOrders]);
+  }, [jobs, q, filters, sortOrders]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -53,13 +56,14 @@ export default function BoardPage({ jobs, query, onMove, onAdd, onEdit, onDelete
             key={status.id}
             status={status}
             jobs={colJobs}
-            filtered={Boolean(q)}
+            filtered={filtered}
             sortOrder={sortOrders[status.id] || 'newest'}
             onToggleSort={() => setSortOrders((o) => ({ ...o, [status.id]: (o[status.id] || 'newest') === 'newest' ? 'oldest' : 'newest' }))}
             onAdd={() => onAdd(status.id)}
             onEdit={onEdit}
             onDelete={onDelete}
             onFollowUpDone={onFollowUpDone}
+            onDetails={onDetails}
           />
         ))}
       </div>

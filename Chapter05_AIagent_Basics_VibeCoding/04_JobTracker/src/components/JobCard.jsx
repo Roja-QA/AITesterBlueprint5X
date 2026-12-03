@@ -1,8 +1,9 @@
 import { useDraggable } from '@dnd-kit/core';
 import { STATUS_BY_ID } from '../constants.js';
 import { dateLine, followUpInfo, interviewInfo } from '../utils.js';
-import { BellIcon, CalendarIcon, CheckIcon, ClockIcon, EditIcon, FileIcon, MapPinIcon, TrashIcon } from './Icons.jsx';
+import { BellIcon, CalendarIcon, CheckIcon, ClockIcon, EditIcon, FileIcon, HistoryIcon, MapPinIcon, TrashIcon } from './Icons.jsx';
 import StatusBadge from './ui/StatusBadge.jsx';
+import OutcomeBadge from './ui/OutcomeBadge.jsx';
 import Tag from './ui/Tag.jsx';
 import PostingLink from './PostingLink.jsx';
 
@@ -12,7 +13,7 @@ const stop = (e) => e.stopPropagation();
 export const isolate = { onPointerDown: stop, onKeyDown: stop };
 
 /** Presentational card, shared by the board and the drag overlay. */
-export function CardBody({ job, onEdit, onDelete, onFollowUpDone, overlay = false }) {
+export function CardBody({ job, onEdit, onDelete, onFollowUpDone, onDetails, overlay = false }) {
   const status = STATUS_BY_ID[job.status];
   const followUp = followUpInfo(job);
   const interview = interviewInfo(job);
@@ -47,6 +48,7 @@ export function CardBody({ job, onEdit, onDelete, onFollowUpDone, overlay = fals
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <StatusBadge status={job.status} />
+        <OutcomeBadge outcome={job.outcome} />
         {job.resume && (
           <Tag tone="accent" icon={<FileIcon width={11} height={11} />} title={`Resume: ${job.resume}`}>
             {job.resume}
@@ -60,7 +62,7 @@ export function CardBody({ job, onEdit, onDelete, onFollowUpDone, overlay = fals
         )}
         {followUp && (
           <span className="inline-flex max-w-full items-center gap-0.5">
-            <Tag tone={followUp.tone} icon={<BellIcon width={11} height={11} />} title={`Next follow-up: ${job.followUpDate}`}>
+            <Tag tone={followUp.tone} icon={<BellIcon width={11} height={11} />} title={`Next follow-up: ${followUp.followUp.dueDate}${followUp.followUp.notes ? ` – ${followUp.followUp.notes}` : ''}`}>
               {followUp.label}
             </Tag>
             {!overlay && onFollowUpDone && (
@@ -86,6 +88,18 @@ export function CardBody({ job, onEdit, onDelete, onFollowUpDone, overlay = fals
         </span>
         {!overlay && (
           <div className="flex gap-0.5 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+            {onDetails && (
+              <button
+                type="button"
+                {...isolate}
+                onClick={(e) => { stop(e); onDetails(job); }}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                aria-label={`Details, follow-ups and timeline for ${job.company}`}
+                title="Details, follow-ups and timeline"
+              >
+                <HistoryIcon width={14} height={14} />
+              </button>
+            )}
             <button
               type="button"
               {...isolate}
@@ -113,7 +127,7 @@ export function CardBody({ job, onEdit, onDelete, onFollowUpDone, overlay = fals
   );
 }
 
-export default function JobCard({ job, onEdit, onDelete, onFollowUpDone }) {
+export default function JobCard({ job, onEdit, onDelete, onFollowUpDone, onDetails }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: job.id, data: { status: job.status } });
   return (
     <div
@@ -128,7 +142,7 @@ export default function JobCard({ job, onEdit, onDelete, onFollowUpDone }) {
       className={`touch-none rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${isDragging ? 'opacity-30' : ''}`}
       aria-label={`${job.company}, ${job.role}, ${STATUS_BY_ID[job.status].label}. Press space to pick up and move.`}
     >
-      <CardBody job={job} onEdit={onEdit} onDelete={onDelete} onFollowUpDone={onFollowUpDone} />
+      <CardBody job={job} onEdit={onEdit} onDelete={onDelete} onFollowUpDone={onFollowUpDone} onDetails={onDetails} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DB_VERSION } from './db.js';
-import { completeFollowUp, createJob, moveJob, normalizeImportedJob, todayISO, updateJob } from './services/jobModel.js';
+import { allFollowUps, completeFollowUp, createJob, moveJob, normalizeImportedJob, todayISO, updateJob } from './services/jobModel.js';
+import { EMPTY_FILTERS } from './services/filters.js';
 import { normalizeGoals } from './services/analytics.js';
 import { useJobs } from './hooks/useJobs.js';
 import { GOALS_KEY, useGoals } from './hooks/useGoals.js';
@@ -12,6 +13,8 @@ import OverviewPage from './pages/OverviewPage.jsx';
 import ApplicationsPage from './pages/ApplicationsPage.jsx';
 import WishlistPage from './pages/WishlistPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
+import FollowUpsPage from './pages/FollowUpsPage.jsx';
+import JobPanel from './components/JobPanel.jsx';
 import JobFormModal from './components/JobFormModal.jsx';
 import ConfirmDialog from './components/ConfirmDialog.jsx';
 import FollowUpDoneDialog from './components/FollowUpDoneDialog.jsx';
@@ -35,7 +38,11 @@ export default function App() {
   const { jobs, status: dbStatus, error: dbError, add, update, remove, replaceAll } = useJobs(notify);
   const { goals, save: saveGoals } = useGoals(dbStatus === 'ready', notify);
   const [goalsOpen, setGoalsOpen] = useState(false);
-  const [followUpJob, setFollowUpJob] = useState(null);
+  const [followUpTarget, setFollowUpTarget] = useState(null); // { jobId, followUpId? }
+  const [panelId, setPanelId] = useState(null);
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const panelJob = panelId ? jobs.find((j) => j.id === panelId) ?? null : null;
+  const followUpJob = followUpTarget ? jobs.find((j) => j.id === followUpTarget.jobId) ?? null : null;
 
   const [route, navigate] = useHashRoute(ROUTE_IDS, DEFAULT_ROUTE, ROUTE_ALIASES);
   const [query, setQuery] = useState('');
@@ -60,7 +67,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e) => {
       const tag = e.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || form.open || confirm || goalsOpen || followUpJob) return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || form.open || confirm || goalsOpen || followUpTarget || panelId) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser/OS shortcuts alone
       if (document.querySelector('[role=dialog]')) return; // e.g. the mobile menu is open
       if (e.key === '/' && route === 'applications') { e.preventDefault(); searchRef.current?.focus(); }
@@ -68,7 +75,25 @@ export default function App() {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [form.open, confirm, goalsOpen, followUpJob, route, openForm]);
+  }, [form.open, confirm, goalsOpen, followUpTarget, panelId, route, openForm]);
+
+  // The panel closes if its job is deleted (here or in another tab).
+  useEffect(() => {
+    if (panelId && dbStatus === 'ready' && !panelJob) setPanelId(null);
+  }, [panelId, panelJob, dbStatus]);
+
+  // Sidebar badge: follow-ups due today or overdue on open applications.
+  const followUpBadge = useMemo(() => {
+    const today = todayISO();
+    let overdue = 0;
+    let due = 0;
+    for (const { bucket } of allFollowUps(jobs, today)) {
+      if (bucket === 'overdue') overdue += 1;
+      if (bucket === 'today') due += 1;
+    }
+    const parts = [overdue && `${overdue} overdue`, due && `${due} due today`].filter(Boolean).join(', ');
+    return { count: overdue + due, urgent: overdue > 0, title: parts ? `follow-ups: ${parts}` : '' };
+  }, [jobs]);
 
   // Suggestions come only from resume names the user has actually entered.
   const resumeOptions = useMemo(() => {
@@ -79,7 +104,7 @@ export default function App() {
 
   // ----- CRUD -----
   /** `changes` holds only the fields edited in the form, applied to the latest stored record. */
-  const handleSave = async (data, changes) => {
+  const handleSave = async (data, changes, note = '') => {
     const original = form.job;
     closeForm();
     if (!original) {
@@ -87,12 +112,14 @@ export default function App() {
       if (await add(job)) notify(`Added ${job.company}`);
       return;
     }
-    if (!Object.keys(changes).length) return;
-    if (await update(original.id, (latest) => updateJob(latest, changes))) notify('Job updated');
+    if (!Object.keys(changes).length && !note) return;
+    const now = new Date();
+    if (await update(original.id, (latest) => updateJob(latest, changes, now, { note }))) notify('Job updated');
   };
 
   const handleMove = useCallback(async (job, status) => {
-    const ok = await update(job.id, (latest) => moveJob(latest, status));
+    const now = new Date();
+    const ok = await update(job.id, (latest) => moveJob(latest, status, now));
     return ok;
   }, [update]);
 
@@ -100,9 +127,24 @@ export default function App() {
     if (await handleMove(job, status)) notify(`${job.company} moved to Applied`);
   };
 
-  const handleFollowUpDone = async (job, nextDate) => {
-    setFollowUpJob(null);
-    if (await update(job.id, (latest) => completeFollowUp(latest, nextDate))) notify(`Follow-up recorded for ${job.company}`);
+  const handleFollowUpDone = async (job, followUpId, details) => {
+    setFollowUpTarget(null);
+    const now = new Date();
+    if (await update(job.id, (latest) => completeFollowUp(latest, followUpId, details, now))) notify(`Follow-up recorded for ${job.company}`);
+  };
+
+  /** Save a change made in the details panel or the follow-ups page: `mutate(latest, now)`. */
+  const applyTo = useCallback(async (jobId, mutate, message) => {
+    const now = new Date();
+    const ok = await update(jobId, (latest) => mutate(latest, now));
+    if (ok && message) notify(message);
+    return ok;
+  }, [update, notify]);
+
+  const openDetails = useCallback((job) => setPanelId(job.id), []);
+  const editFromPanel = (job) => {
+    setPanelId(null);
+    openEdit(jobs.find((j) => j.id === job.id) ?? job);
   };
 
   const handleSaveGoals = async (next) => {
@@ -111,8 +153,7 @@ export default function App() {
   };
 
   const openJobById = (id) => {
-    const job = jobs.find((j) => j.id === id);
-    if (job) openEdit(job);
+    if (jobs.some((j) => j.id === id)) setPanelId(id);
   };
 
   const askDelete = (job) =>
@@ -187,7 +228,8 @@ export default function App() {
     });
   };
 
-  const pageProps = { jobs, onAdd: openForm, onEdit: openEdit, onDelete: askDelete, onFollowUpDone: setFollowUpJob };
+  const onFollowUpDone = useCallback((job, followUpId) => setFollowUpTarget({ jobId: job.id, followUpId }), []);
+  const pageProps = { jobs, onAdd: openForm, onEdit: openEdit, onDelete: askDelete, onFollowUpDone, onDetails: openDetails };
 
   return (
     <AppShell
@@ -197,6 +239,7 @@ export default function App() {
       theme={theme}
       onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       storage={storage}
+      badges={{ 'follow-ups': followUpBadge }}
     >
       <main className="flex min-h-0 flex-1 flex-col" id="main">
         {dbStatus === 'loading' && <div className="flex flex-1 items-center justify-center text-sm text-slate-500">Loading your jobs…</div>}
@@ -216,7 +259,10 @@ export default function App() {
           <OverviewPage jobs={jobs} goals={goals} onEditGoals={() => setGoalsOpen(true)} onAdd={openForm} onOpenJob={openJobById} />
         )}
         {dbStatus === 'ready' && route === 'applications' && (
-          <ApplicationsPage ref={searchRef} {...pageProps} query={query} onQueryChange={setQuery} onMove={handleMove} />
+          <ApplicationsPage ref={searchRef} {...pageProps} query={query} onQueryChange={setQuery} filters={filters} onFiltersChange={setFilters} onMove={handleMove} />
+        )}
+        {dbStatus === 'ready' && route === 'follow-ups' && (
+          <FollowUpsPage jobs={jobs} onDetails={openDetails} onFollowUpDone={onFollowUpDone} onApplyTo={applyTo} />
         )}
         {dbStatus === 'ready' && route === 'wishlist' && <WishlistPage {...pageProps} onMove={handleMarkApplied} />}
         {dbStatus === 'ready' && route === 'settings' && (
@@ -243,7 +289,8 @@ export default function App() {
         onSave={handleSave}
       />
 
-      <FollowUpDoneDialog job={followUpJob} onConfirm={handleFollowUpDone} onClose={() => setFollowUpJob(null)} />
+      <JobPanel job={panelJob} onClose={() => setPanelId(null)} onEdit={editFromPanel} onApply={(mutate, message) => applyTo(panelId, mutate, message)} />
+      <FollowUpDoneDialog job={followUpJob} followUpId={followUpTarget?.followUpId} onConfirm={handleFollowUpDone} onClose={() => setFollowUpTarget(null)} />
       <GoalsDialog open={goalsOpen} goals={goals} onSave={handleSaveGoals} onClose={() => setGoalsOpen(false)} />
 
       <ConfirmDialog

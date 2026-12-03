@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import Segmented from '../components/ui/Segmented.jsx';
 import PageHeader from '../components/ui/PageHeader.jsx';
 import EmptyState from '../components/ui/EmptyState.jsx';
 import Button from '../components/ui/Button.jsx';
@@ -40,6 +41,7 @@ export default function OverviewPage({ jobs, goals, onEditGoals, onAdd, onOpenJo
   const today = toLocalDate(now);
   const [preset, setPreset] = useState('month');
   const [custom, setCustom] = useState({ from: '', to: '' });
+  const [sourceField, setSourceField] = useState('source'); // 'source' (found on) | 'appliedVia'
 
   // Derived once per data change (and once a minute for time-based states).
   const facts = useMemo(() => buildFacts(jobs, new Date(minute * 60000)), [jobs, minute]);
@@ -59,7 +61,7 @@ export default function OverviewPage({ jobs, goals, onEditGoals, onAdd, onOpenJo
 
   const kpis = useMemo(() => computeKpis(facts, range, now), [facts, range, now]);
   const byStatus = useMemo(() => statusBreakdown(facts, range), [facts, range]);
-  const bySource = useMemo(() => groupApplications(facts, range, 'source', 'Not recorded'), [facts, range]);
+  const bySource = useMemo(() => groupApplications(facts, range, sourceField, 'Not recorded'), [facts, range, sourceField]);
   const byResume = useMemo(() => groupApplications(facts, range, 'resume', 'No resume recorded'), [facts, range]);
   const conv = useMemo(() => conversion(facts, range), [facts, range]);
   const events = useMemo(() => activity.filter((e) => inRange(e.date, range)), [activity, range]);
@@ -112,7 +114,16 @@ export default function OverviewPage({ jobs, goals, onEditGoals, onAdd, onOpenJo
 
               <ChartCard
                 title="Applications by source"
-                description={`Where the applications submitted ${inPeriod} came from, with how many reached interview.`}
+                description={`${sourceField === 'source' ? 'Where you found' : 'Where you sent'} the applications submitted ${inPeriod}, with how many reached interview.`}
+                actions={
+                  <Segmented
+                    label="Group applications by"
+                    size="sm"
+                    value={sourceField}
+                    onChange={setSourceField}
+                    options={[{ id: 'source', label: 'Found on' }, { id: 'appliedVia', label: 'Applied through' }]}
+                  />
+                }
                 table={{ columns: ['Source', 'Applications', 'Reached interview'], rows: bySource.map((r) => [r.name, r.applications, r.interviews]) }}
               >
                 {bySource.length

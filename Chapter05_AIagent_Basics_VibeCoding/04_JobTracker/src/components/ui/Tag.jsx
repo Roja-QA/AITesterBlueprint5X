@@ -6,10 +6,13 @@ const TONES = {
   success: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
 };
 
-/** Small rounded label for metadata (resume, salary, follow-up...). */
+/**
+ * Small rounded label for metadata (resume, salary, follow-up...). `relative`
+ * keeps screen-reader-only text inside it from escaping a scrolling board.
+ */
 export default function Tag({ tone = 'neutral', icon, children, className = '', ...props }) {
   return (
-    <span className={`inline-flex max-w-full items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-[11px] font-medium ${TONES[tone]} ${className}`} {...props}>
+    <span className={`relative inline-flex max-w-full items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-[11px] font-medium ${TONES[tone]} ${className}`} {...props}>
       {icon}
       <span className="truncate">{children}</span>
     </span>

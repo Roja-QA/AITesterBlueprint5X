@@ -5,11 +5,11 @@ import Button from '../components/ui/Button.jsx';
 import EmptyState from '../components/ui/EmptyState.jsx';
 import Tag from '../components/ui/Tag.jsx';
 import PostingLink from '../components/PostingLink.jsx';
-import { BellIcon, BookmarkIcon, CheckIcon, EditIcon, MapPinIcon, PlusIcon, SendIcon, TrashIcon } from '../components/Icons.jsx';
+import { BellIcon, BookmarkIcon, CheckIcon, EditIcon, HistoryIcon, MapPinIcon, PlusIcon, SendIcon, TrashIcon } from '../components/Icons.jsx';
 import { compareByDate, followUpInfo, formatDay, matchesQuery } from '../utils.js';
 
 /** "Saved Jobs / Wishlist": jobs saved but not applied to yet, as a list. */
-export default function WishlistPage({ jobs, onAdd, onEdit, onDelete, onMove, onFollowUpDone }) {
+export default function WishlistPage({ jobs, onAdd, onEdit, onDelete, onMove, onFollowUpDone, onDetails }) {
   const [query, setQuery] = useState('');
   const saved = useMemo(() => jobs.filter((j) => j.status === 'wishlist').sort(compareByDate('newest')), [jobs]);
   const q = query.trim().toLowerCase();
@@ -48,7 +48,7 @@ export default function WishlistPage({ jobs, onAdd, onEdit, onDelete, onMove, on
                     <p className="truncate text-[13px] text-slate-600 dark:text-slate-300">{job.role}</p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                       {job.location && <span className="inline-flex items-center gap-1"><MapPinIcon width={12} height={12} />{job.location}</span>}
-                      {job.source && <span>via {job.source}</span>}
+                      {job.source && <span>found on {job.source}</span>}
                       <span>Saved {formatDay(job.savedAt)}</span>
                       {job.salary && <span>{job.salary}</span>}
                       {followUp && <Tag tone={followUp.tone} icon={<BellIcon width={11} height={11} />}>{followUp.label}</Tag>}
@@ -69,6 +69,7 @@ export default function WishlistPage({ jobs, onAdd, onEdit, onDelete, onMove, on
                     <Button size="sm" variant="primary" icon={<SendIcon width={14} height={14} />} onClick={() => onMove(job, 'applied')} title="Move to Applied with today's date">
                       Mark applied
                     </Button>
+                    <Button size="sm" variant="ghost" onClick={() => onDetails(job)} aria-label={`Details, follow-ups and timeline for ${job.company}`} title="Details, follow-ups and timeline"><HistoryIcon /></Button>
                     <Button size="sm" variant="ghost" onClick={() => onEdit(job)} aria-label={`Edit ${job.company}`} title="Edit"><EditIcon /></Button>
                     <Button size="sm" variant="ghost" onClick={() => onDelete(job)} aria-label={`Delete ${job.company}`} title="Delete" className="hover:!text-rose-600"><TrashIcon /></Button>
                   </div>

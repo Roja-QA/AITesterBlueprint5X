@@ -13,5 +13,20 @@ export const STATUSES = [
 
 export const STATUS_BY_ID = Object.fromEntries(STATUSES.map((s) => [s.id, s]));
 
-/** Statuses where a follow-up is still meaningful (used for overdue highlighting). */
-export const ACTIVE_STATUSES = new Set(['wishlist', 'applied', 'followup', 'interview']);
+/**
+ * Application outcomes (Stage 3). "Open" outcomes still need action, so their
+ * follow-ups count as pending. No Response is never turned into Rejected
+ * automatically; the user decides.
+ */
+export const OUTCOMES = [
+  { id: 'in_progress', label: 'In Progress', tone: 'neutral', open: true },
+  { id: 'no_response', label: 'No Response', tone: 'warning', open: true },
+  { id: 'offer_accepted', label: 'Offer Accepted', tone: 'success', open: false },
+  { id: 'offer_declined', label: 'Offer Declined', tone: 'neutral', open: false },
+  { id: 'rejected', label: 'Rejected', tone: 'danger', open: false },
+  { id: 'withdrawn', label: 'Withdrawn', tone: 'neutral', open: false },
+];
+export const OUTCOME_BY_ID = Object.fromEntries(OUTCOMES.map((o) => [o.id, o]));
+
+/** Where a job was found, and where the application was sent. Any other text is kept as an "Other" source. */
+export const JOB_SOURCES = ['LinkedIn', 'Naukri', 'Indeed', 'Glassdoor', 'Company Career Page', 'Referral', 'Other'];

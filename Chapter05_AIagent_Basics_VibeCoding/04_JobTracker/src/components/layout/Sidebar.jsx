@@ -14,7 +14,7 @@ function Brand() {
   );
 }
 
-function NavItem({ item, active, onNavigate }) {
+function NavItem({ item, active, onNavigate, badge }) {
   const Icon = item.icon;
   const base = 'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium';
   if (!item.ready) {
@@ -43,6 +43,11 @@ function NavItem({ item, active, onNavigate }) {
       >
         <Icon className={`shrink-0 ${active ? 'text-brand-600 dark:text-brand-300' : ''}`} />
         <span className="truncate">{item.label}</span>
+        {badge?.count > 0 && (
+          <span className={`relative ml-auto rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${badge.urgent ? 'bg-rose-600 text-white dark:bg-rose-500' : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'}`} title={badge.title}>
+            <span className="sr-only">, </span>{badge.count}<span className="sr-only"> {badge.title}</span>
+          </span>
+        )}
       </a>
     </li>
   );
@@ -54,7 +59,7 @@ const STORAGE_LABEL = {
 };
 
 /** Sidebar content, used both as the desktop rail and inside the mobile drawer. */
-export default function Sidebar({ route, onNavigate, onAddJob, theme, onToggleTheme, storage }) {
+export default function Sidebar({ route, onNavigate, onAddJob, theme, onToggleTheme, storage, badges = {} }) {
   const storageInfo = STORAGE_LABEL[storage];
   return (
     <div className="flex h-full flex-col gap-4 py-4">
@@ -69,7 +74,7 @@ export default function Sidebar({ route, onNavigate, onAddJob, theme, onToggleTh
           <div key={group.label}>
             <h2 className="mb-1 px-3 text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-500">{group.label}</h2>
             <ul className="space-y-0.5">
-              {group.items.map((item) => <NavItem key={item.id} item={item} active={item.id === route} onNavigate={onNavigate} />)}
+              {group.items.map((item) => <NavItem key={item.id} item={item} active={item.id === route} onNavigate={onNavigate} badge={badges[item.id]} />)}
             </ul>
           </div>
         ))}
