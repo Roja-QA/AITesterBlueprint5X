@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, TouchSensor, closestCorners, useSensor, useSensors } from '@dnd-kit/core';
 import { STATUSES, STATUS_BY_ID } from '../constants.js';
-import { compareByDate } from '../utils.js';
+import { compareByDate, matchesQuery } from '../utils.js';
 import Column from '../components/Column.jsx';
 import { CardBody } from '../components/JobCard.jsx';
 
@@ -18,7 +18,7 @@ export default function BoardPage({ jobs, query, onMove, onAdd, onEdit, onDelete
 
   const q = query.trim().toLowerCase();
   const columns = useMemo(() => {
-    const visible = q ? jobs.filter((j) => j.company.toLowerCase().includes(q) || j.role.toLowerCase().includes(q)) : jobs;
+    const visible = q ? jobs.filter((j) => matchesQuery(j, q)) : jobs;
     return STATUSES.map((s) => ({
       status: s,
       jobs: visible.filter((j) => j.status === s.id).sort(compareByDate(sortOrders[s.id] || 'newest')),

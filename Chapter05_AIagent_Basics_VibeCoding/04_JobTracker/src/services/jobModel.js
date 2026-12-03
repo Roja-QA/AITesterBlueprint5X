@@ -4,13 +4,17 @@
  *
  * v2 job:
  * { id, company, role, linkedinUrl, source, location, resume, salary,
- *   jobDescription, notes, status,
+ *   jobDescription, notes, status, contactName, contactEmail,
  *   savedAt: 'YYYY-MM-DD', appliedAt: 'YYYY-MM-DD' | '',
+ *   followUpDate: 'YYYY-MM-DD' | '',
  *   statusHistory: [{ status, at: ISO, migrated?: true }],
  *   createdAt: ISO, updatedAt: ISO }
  *
  * v1 differences: no source/location/jobDescription/savedAt/statusHistory,
  * and a single `dateApplied` that was also set on Wishlist jobs.
+ * contactName, contactEmail and followUpDate were added later without a
+ * database version change: records saved before then simply lack them and
+ * are read as empty strings.
  */
 import { STATUS_BY_ID } from '../constants.js';
 
@@ -64,6 +68,9 @@ export function createJob(data, now = new Date()) {
     salary: str(data.salary).trim(),
     jobDescription: str(data.jobDescription),
     notes: str(data.notes),
+    contactName: str(data.contactName).trim(),
+    contactEmail: str(data.contactEmail).trim(),
+    followUpDate: isDateString(data.followUpDate) ? data.followUpDate : '',
     status,
     savedAt: isDateString(data.savedAt) ? data.savedAt : toLocalDate(now),
     appliedAt: status === 'wishlist' ? '' : isDateString(data.appliedAt) ? data.appliedAt : toLocalDate(now),
@@ -82,7 +89,8 @@ export function createJob(data, now = new Date()) {
 export function updateJob(job, changes, now = new Date()) {
   const next = { ...job, ...changes, updatedAt: now.toISOString() };
   next.status = validStatus(next.status);
-  for (const k of ['company', 'role', 'linkedinUrl', 'source', 'location', 'resume', 'salary']) next[k] = str(next[k]).trim();
+  for (const k of ['company', 'role', 'linkedinUrl', 'source', 'location', 'resume', 'salary', 'contactName', 'contactEmail']) next[k] = str(next[k]).trim();
+  next.followUpDate = isDateString(next.followUpDate) ? next.followUpDate : '';
 
   if (next.status !== job.status) {
     next.statusHistory = [...(job.statusHistory || []), { status: next.status, at: next.updatedAt }];
@@ -133,6 +141,9 @@ export function upgradeJobRecord(raw, now = new Date()) {
     salary: str(raw.salary).trim(),
     jobDescription: str(raw.jobDescription),
     notes: str(raw.notes),
+    contactName: str(raw.contactName).trim(),
+    contactEmail: str(raw.contactEmail).trim(),
+    followUpDate: isDateString(raw.followUpDate) ? raw.followUpDate : '',
     status,
     savedAt,
     appliedAt,

@@ -4,7 +4,7 @@
 
 A local-first job-search tracker for one job seeker. Everything is stored in the browser's **IndexedDB**: no backend, no login, no API calls.
 
-> CareerFlow is being built in stages from the original Job Tracker (see `Prompts/`). Stage 1 (foundation) is done.
+> CareerFlow is being built in stages from the original Job Tracker (see `Prompts/`). Done so far: data foundation, bug fixes, and the UI/branding/navigation stage.
 
 ## Run it
 
@@ -19,13 +19,31 @@ Keep that terminal open while you use the app (`Ctrl+C` stops it). Production bu
 
 **Windows PowerShell:** if `npm` fails with *running scripts is disabled* / *UnauthorizedAccess*, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or use `npm.cmd run dev`.
 
+## Pages
+
+The sidebar groups pages under **My job search**, **My career tools** and **Settings**. On tablets and phones (under 1024px wide) it opens from the ☰ menu button.
+
+| Page | Status |
+|------|--------|
+| My Applications | Kanban board (default page, `#/applications`) |
+| Saved Jobs / Wishlist | List of Wishlist jobs with search and *Mark applied* (`#/wishlist`) |
+| Settings & Data Backup | Theme, export/restore, storage status, shortcuts (`#/settings`) |
+| Overview, Interview Calendar, Follow-up Reminders, My Resumes, Job Match Analyzer, Interview Preparation, My Offers | Shown greyed out with a **Soon** label until their stage is built |
+
+Old `#/board` links still open My Applications.
+
 ## Features
 
 - **Board** with 6 columns: Wishlist → Applied → Follow-up → Interview → Offer → Rejected, each with a live count and its own scroll
 - **Drag and drop** between columns: mouse, touch (press and hold) and keyboard (focus a card, press Space, use the arrow keys, Space to drop)
-- **Add / edit** through a form that checks required fields, URL format, and that dates aren't in the future
-- **Job details:** company, role, LinkedIn URL, job source, location, resume used, salary, job description, notes
-- **Separate dates:** *Date saved* and *Date applied*. Wishlist cards show "Saved 3d ago", other columns show "Applied 3d ago"
+- **Add / edit** with one shared form, grouped into Job, Application, Contact and Details. It checks:
+  - required company name and job title
+  - posting URL and contact email format
+  - dates: not in the future; follow-up not before the saved/applied date
+  - **duplicates:** the same posting URL, or the same company and job title (case and spacing ignored). You see which job matches and can go back or *Save anyway*.
+- **Job details:** company, title, posting URL (LinkedIn or any site), source, location, status, resume used, salary, next follow-up date, contact name and email, job description, notes
+- **Cards** show company, title, location, source, status, resume, salary, follow-up date (highlighted when due today or overdue) and the application date with days since applying
+- **Separate dates:** *Date saved* and *Date applied*. Wishlist cards show "Saved 3 Dec"; other columns show "Applied 3 Dec · 5d ago"
 - **Status history:** every status change (drag or form) is recorded with a timestamp, for later analytics
 - **Unsaved-changes protection:** closing an edited form asks before discarding
 - **Delete** with a confirmation dialog
@@ -33,7 +51,7 @@ Keep that terminal open while you use the app (`Ctrl+C` stops it). Production bu
 - **Light/dark mode**, **export** to JSON and **import** from JSON (accepts both CareerFlow and old Job Tracker backups)
 
 - **Several tabs at once:** changes appear in every open tab. Saving an edit applies only the fields you changed to the latest saved copy, so a stale tab can't erase another tab's work. Editing a job deleted elsewhere is refused with a message.
-- **Storage status:** the app asks the browser to protect its data. If the browser declines, a note under the search bar suggests exporting backups.
+- **Storage status:** the app asks the browser to protect its data. The sidebar and Settings show whether the browser agreed; if not, they suggest exporting backups.
 
 Shortcuts: `N` adds a job, `/` focuses search, `Esc` closes dialogs, double-click a card to edit it. Shortcuts ignore Ctrl/Alt/Cmd combinations.
 
@@ -65,11 +83,15 @@ IndexedDB database `job-tracker` (the name is kept from the original app so exis
 | salary         | string |
 | jobDescription | string |
 | notes          | string |
+| contactName, contactEmail | string; email format checked |
+| followUpDate   | `YYYY-MM-DD` or empty |
 | status         | `wishlist` \| `applied` \| `followup` \| `interview` \| `offer` \| `rejected` |
 | savedAt        | `YYYY-MM-DD` |
 | appliedAt      | `YYYY-MM-DD`, or empty while in Wishlist |
 | statusHistory  | `[{ status, at, migrated? }]` |
 | createdAt, updatedAt | ISO timestamps |
+
+`contactName`, `contactEmail` and `followUpDate` were added without a database version change. Older records simply don't have them and are read as empty.
 
 ### Migrations
 
@@ -83,19 +105,28 @@ If another tab still has the old version open, the upgrade waits and the page sa
 
 ```
 src/
-  App.jsx                   app shell: header, navigation, form/confirm dialogs, import/export, theme
+  App.jsx                   wires pages, form, dialogs, import/export, theme
+  routes.js                 sidebar groups and pages (ready or "Soon")
   db.js                     IndexedDB access and versioned migrations
-  constants.js              statuses and colors
-  utils.js                  date labels, URL check, sorting
+  constants.js              statuses and their colours
+  utils.js                  date labels, follow-up labels, sorting, search match
+  index.css                 Tailwind setup and brand colour tokens (royal blue, soft purple)
   services/jobModel.js      job record rules: create, update, move, upgrade, import checks
+  services/jobValidation.js form validation and duplicate detection
   hooks/useJobs.js          jobs state backed by IndexedDB
-  hooks/useHashRoute.js     page navigation through the URL hash (#/board)
+  hooks/useHashRoute.js     page navigation through the URL hash (#/applications)
   hooks/usePersistentStorage.js  asks the browser to keep the data and reports the answer
+  pages/ApplicationsPage.jsx  My Applications (header, search, board)
   pages/BoardPage.jsx       Kanban board and drag-and-drop
+  pages/WishlistPage.jsx    Saved Jobs list
+  pages/SettingsPage.jsx    Settings & Data Backup
   components/
-    AppNav.jsx              page tabs
+    layout/AppShell.jsx     sidebar on desktop, menu drawer on tablet/phone
+    layout/Sidebar.jsx      brand, Add job, grouped navigation, storage status, theme
+    ui/                     Button, StatusBadge, Tag, PageHeader, EmptyState, SearchInput, FormField
     Column.jsx, JobCard.jsx board column and card
-    JobFormModal.jsx        add/edit form with validation
+    PostingLink.jsx         link to the original posting (LinkedIn or other site)
+    JobFormModal.jsx        reusable add/edit form
     ErrorBoundary.jsx       recovery screen for unexpected errors
     ConfirmDialog.jsx, Modal.jsx, Icons.jsx
 ```

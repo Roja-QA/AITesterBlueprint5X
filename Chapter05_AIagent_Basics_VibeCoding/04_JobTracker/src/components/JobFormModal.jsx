@@ -1,78 +1,53 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import Modal from './Modal.jsx';
-import { CloseIcon } from './Icons.jsx';
+import { AlertIcon, CloseIcon } from './Icons.jsx';
+import Button from './ui/Button.jsx';
+import StatusBadge from './ui/StatusBadge.jsx';
+import { FormField, FormSection, errorProps, inputClass } from './ui/FormField.jsx';
 import { STATUSES } from '../constants.js';
-import { isValidUrl } from '../utils.js';
 import { JOB_SOURCES, todayISO } from '../services/jobModel.js';
+import { findDuplicates, validateJobForm } from '../services/jobValidation.js';
+import { formatDay } from '../utils.js';
 
-const FIELDS = ['company', 'role', 'linkedinUrl', 'source', 'location', 'resume', 'salary', 'jobDescription', 'notes', 'status', 'savedAt', 'appliedAt'];
+export const FORM_FIELDS = [
+  'company', 'role', 'linkedinUrl', 'source', 'location', 'status',
+  'savedAt', 'appliedAt', 'followUpDate', 'resume', 'salary',
+  'contactName', 'contactEmail', 'jobDescription', 'notes',
+];
+/** Fields whose change makes a job look like a different posting. */
+const IDENTITY_FIELDS = ['company', 'role', 'linkedinUrl'];
 
 function initialForm(job, status = 'wishlist') {
   const today = todayISO();
   if (job) {
-    const f = Object.fromEntries(FIELDS.map((k) => [k, job[k] ?? '']));
+    const f = Object.fromEntries(FORM_FIELDS.map((k) => [k, job[k] ?? '']));
     if (!f.savedAt) f.savedAt = today;
     return f;
   }
-  return {
-    company: '', role: '', linkedinUrl: '', source: '', location: '', resume: '', salary: '',
-    jobDescription: '', notes: '', status,
-    savedAt: today,
-    appliedAt: status === 'wishlist' ? '' : today,
-  };
+  const f = Object.fromEntries(FORM_FIELDS.map((k) => [k, '']));
+  return { ...f, status, savedAt: today, appliedAt: status === 'wishlist' ? '' : today };
 }
 
-function validate(f) {
-  const errors = {};
-  const today = todayISO();
-  if (!f.company.trim()) errors.company = 'Company name is required.';
-  if (!f.role.trim()) errors.role = 'Job title / role is required.';
-  if (f.linkedinUrl.trim() && !isValidUrl(f.linkedinUrl.trim())) errors.linkedinUrl = 'Enter a valid URL starting with http:// or https://';
-  if (!f.savedAt) errors.savedAt = 'Date saved is required.';
-  else if (f.savedAt > today) errors.savedAt = 'Date saved cannot be in the future.';
-  if (f.status !== 'wishlist') {
-    if (!f.appliedAt) errors.appliedAt = 'Date applied is required once a job leaves Wishlist.';
-    else if (f.appliedAt > today) errors.appliedAt = 'Date applied cannot be in the future.';
-  }
-  return errors;
-}
-
-const inputCls = (err) =>
-  `w-full rounded-md border bg-white px-3 py-2 text-sm shadow-sm outline-none transition placeholder:text-slate-400
-   focus:ring-2 dark:bg-slate-950 dark:placeholder:text-slate-500
-   ${err ? 'border-rose-400 focus:ring-rose-500/30 dark:border-rose-500/70' : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-500/20 dark:border-slate-700'}`;
-
-function Field({ label, htmlFor, required, error, hint, children, className = '' }) {
-  return (
-    <div className={className}>
-      <label htmlFor={htmlFor} className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
-        {label} {required && <span className="text-rose-500">*</span>}
-      </label>
-      {children}
-      {error ? (
-        <p id={`${htmlFor}-error`} className="mt-1 text-xs text-rose-600 dark:text-rose-400">{error}</p>
-      ) : hint ? (
-        <p className="mt-1 text-xs text-slate-400">{hint}</p>
-      ) : null}
-    </div>
-  );
-}
-
-/** Add/edit job form. It mounts fresh on every open, so it never shows the previous job's values. */
+/**
+ * Reusable Add/Edit job form. Mounts fresh on every open so it never shows
+ * the previous job's values.
+ */
 export default function JobFormModal({ open, ...rest }) {
   return open ? <JobForm {...rest} /> : null;
 }
 
-function JobForm({ job, initialStatus, resumeOptions, onClose, onSave }) {
+function JobForm({ job, initialStatus, jobs, resumeOptions, onClose, onSave }) {
   const initial = useMemo(() => initialForm(job, initialStatus), [job, initialStatus]);
   const [form, setForm] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [duplicates, setDuplicates] = useState(null);
   const firstRef = useRef(null);
   const isEdit = Boolean(job);
-  const dirty = FIELDS.some((k) => form[k] !== initial[k]);
-  // Errors only appear after the first submit attempt, then update live.
-  const errors = submitted ? validate(form) : {};
+  const dirty = FORM_FIELDS.some((k) => form[k] !== initial[k]);
+  // Errors appear after the first save attempt, then update as you type.
+  const errors = submitted ? validateJobForm(form) : {};
+  const today = todayISO();
 
   useEffect(() => {
     firstRef.current?.focus();
@@ -83,6 +58,7 @@ function JobForm({ job, initialStatus, resumeOptions, onClose, onSave }) {
   const set = (key) => (e) => {
     const value = e.target.value;
     setConfirmDiscard(false);
+    if (IDENTITY_FIELDS.includes(key)) setDuplicates(null);
     setForm((prev) => {
       const next = { ...prev, [key]: value };
       // Leaving Wishlist in the form pre-fills today's application date.
@@ -91,113 +67,148 @@ function JobForm({ job, initialStatus, resumeOptions, onClose, onSave }) {
     });
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const save = (skipDuplicateCheck = false) => {
     setSubmitted(true);
-    const errs = validate(form);
+    const errs = validateJobForm(form);
     if (Object.keys(errs).length) {
       document.getElementById(`job-${Object.keys(errs)[0]}`)?.focus();
       return;
     }
     const data = { ...form, appliedAt: form.status === 'wishlist' ? '' : form.appliedAt };
+    const identityChanged = !isEdit || IDENTITY_FIELDS.some((k) => data[k].trim() !== String(initial[k]).trim());
+    if (!skipDuplicateCheck && identityChanged) {
+      const found = findDuplicates(jobs, data, job?.id ?? null);
+      if (found.length) {
+        setDuplicates(found);
+        return;
+      }
+    }
     // Only edited fields are sent, so edits made meanwhile in another tab to other fields survive.
-    const changes = Object.fromEntries(FIELDS.filter((k) => data[k] !== initial[k]).map((k) => [k, data[k]]));
+    const changes = Object.fromEntries(FORM_FIELDS.filter((k) => data[k] !== initial[k]).map((k) => [k, data[k]]));
     onSave(data, changes);
   };
 
-  const err = (k) => ({ 'aria-invalid': Boolean(errors[k]) || undefined, 'aria-describedby': errors[k] ? `job-${k}-error` : undefined });
-  const today = todayISO();
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    save(false);
+  };
+
+  const field = (id) => ({ id: `job-${id}`, value: form[id], onChange: set(id), ...errorProps(`job-${id}`, errors[id]) });
 
   return (
     <Modal open onClose={requestClose} labelledBy="job-form-title" size="max-w-2xl">
       <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-          <h2 id="job-form-title" className="text-base font-semibold">{isEdit ? 'Edit job' : 'Add job'}</h2>
-          <button type="button" onClick={requestClose} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800" aria-label="Close">
+          <div>
+            <h2 id="job-form-title" className="text-base font-semibold">{isEdit ? 'Edit job' : 'Add job'}</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Fields marked <span className="text-rose-500">*</span> are required.</p>
+          </div>
+          <button type="button" onClick={requestClose} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:hover:bg-slate-800" aria-label="Close">
             <CloseIcon />
           </button>
         </div>
 
-        <div className="thin-scroll grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto px-5 py-4 sm:grid-cols-2">
-          <Field label="Company name" htmlFor="job-company" required error={errors.company}>
-            <input id="job-company" ref={firstRef} className={inputCls(errors.company)} value={form.company} onChange={set('company')} placeholder="e.g. Wingify" {...err('company')} />
-          </Field>
-          <Field label="Job title / role" htmlFor="job-role" required error={errors.role}>
-            <input id="job-role" className={inputCls(errors.role)} value={form.role} onChange={set('role')} placeholder="e.g. Senior QA Engineer" {...err('role')} />
-          </Field>
+        <div className="thin-scroll min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
+          <FormSection title="Job">
+            <FormField label="Company name" htmlFor="job-company" required error={errors.company}>
+              <input ref={firstRef} {...field('company')} className={inputClass(errors.company)} placeholder="e.g. Wingify" autoComplete="organization" />
+            </FormField>
+            <FormField label="Job title" htmlFor="job-role" required error={errors.role}>
+              <input {...field('role')} className={inputClass(errors.role)} placeholder="e.g. Senior QA Engineer" />
+            </FormField>
+            <FormField label="Job posting URL" htmlFor="job-linkedinUrl" error={errors.linkedinUrl} className="sm:col-span-2" hint="LinkedIn or any job site. Opens from the card.">
+              <input {...field('linkedinUrl')} type="url" inputMode="url" className={inputClass(errors.linkedinUrl)} placeholder="https://www.linkedin.com/jobs/view/..." />
+            </FormField>
+            <FormField label="Source" htmlFor="job-source" hint="Where you found it. Pick one or type your own.">
+              <input {...field('source')} list="source-options" className={inputClass()} placeholder="e.g. LinkedIn" autoComplete="off" />
+              <datalist id="source-options">{JOB_SOURCES.map((s) => <option key={s} value={s} />)}</datalist>
+            </FormField>
+            <FormField label="Location" htmlFor="job-location">
+              <input {...field('location')} className={inputClass()} placeholder="e.g. Bengaluru · Hybrid" />
+            </FormField>
+          </FormSection>
 
-          <Field label="LinkedIn job URL" htmlFor="job-linkedinUrl" error={errors.linkedinUrl} className="sm:col-span-2">
-            <input id="job-linkedinUrl" type="url" inputMode="url" className={inputCls(errors.linkedinUrl)} value={form.linkedinUrl} onChange={set('linkedinUrl')} placeholder="https://www.linkedin.com/jobs/view/..." {...err('linkedinUrl')} />
-          </Field>
+          <FormSection title="Application">
+            <FormField label="Status" htmlFor="job-status" required>
+              <select {...field('status')} className={inputClass()}>
+                {STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+              </select>
+            </FormField>
+            <FormField label="Resume used" htmlFor="job-resume" hint={resumeOptions.length ? 'Pick a previous one or type a new name.' : 'Type the file or version name you sent.'}>
+              <input {...field('resume')} list="resume-options" className={inputClass()} placeholder="e.g. QA_Lead_Resume_v2" autoComplete="off" />
+              <datalist id="resume-options">{resumeOptions.map((r) => <option key={r} value={r} />)}</datalist>
+            </FormField>
+            <FormField label="Date saved" htmlFor="job-savedAt" required error={errors.savedAt}>
+              <input {...field('savedAt')} type="date" max={today} className={inputClass(errors.savedAt)} />
+            </FormField>
+            {form.status === 'wishlist' ? (
+              <div className="flex items-end pb-2 text-xs text-slate-500 dark:text-slate-400">Date applied is set when the job leaves Wishlist.</div>
+            ) : (
+              <FormField label="Date applied" htmlFor="job-appliedAt" required error={errors.appliedAt}>
+                <input {...field('appliedAt')} type="date" max={today} className={inputClass(errors.appliedAt)} />
+              </FormField>
+            )}
+            <FormField label="Next follow-up" htmlFor="job-followUpDate" error={errors.followUpDate} hint="When to check in with the recruiter or referral.">
+              <input {...field('followUpDate')} type="date" className={inputClass(errors.followUpDate)} />
+            </FormField>
+            <FormField label="Salary range" htmlFor="job-salary">
+              <input {...field('salary')} className={inputClass()} placeholder="e.g. ₹25-30 LPA or $150-180K" />
+            </FormField>
+          </FormSection>
 
-          <Field label="Job source" htmlFor="job-source" hint="Where you found it. Pick one or type your own.">
-            <input id="job-source" list="source-options" className={inputCls()} value={form.source} onChange={set('source')} placeholder="e.g. LinkedIn" autoComplete="off" />
-            <datalist id="source-options">
-              {JOB_SOURCES.map((s) => <option key={s} value={s} />)}
-            </datalist>
-          </Field>
-          <Field label="Location" htmlFor="job-location">
-            <input id="job-location" className={inputCls()} value={form.location} onChange={set('location')} placeholder="e.g. Bengaluru · Hybrid" />
-          </Field>
+          <FormSection title="Contact">
+            <FormField label="Contact name" htmlFor="job-contactName" hint="Recruiter, hiring manager or referral.">
+              <input {...field('contactName')} className={inputClass()} placeholder="e.g. Priya Sharma" autoComplete="off" />
+            </FormField>
+            <FormField label="Contact email" htmlFor="job-contactEmail" error={errors.contactEmail}>
+              <input {...field('contactEmail')} type="email" inputMode="email" className={inputClass(errors.contactEmail)} placeholder="e.g. priya@company.com" autoComplete="off" />
+            </FormField>
+          </FormSection>
 
-          <Field label="Status" htmlFor="job-status">
-            <select id="job-status" className={inputCls()} value={form.status} onChange={set('status')}>
-              {STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-            </select>
-          </Field>
-          <Field label="Resume used" htmlFor="job-resume" hint="Pick a previous one or type a new name.">
-            <input id="job-resume" list="resume-options" className={inputCls()} value={form.resume} onChange={set('resume')} placeholder="e.g. QA_Lead_Resume" autoComplete="off" />
-            <datalist id="resume-options">
-              {resumeOptions.map((r) => <option key={r} value={r} />)}
-            </datalist>
-          </Field>
-
-          <Field label="Date saved" htmlFor="job-savedAt" required error={errors.savedAt}>
-            <input id="job-savedAt" type="date" max={today} className={inputCls(errors.savedAt)} value={form.savedAt} onChange={set('savedAt')} {...err('savedAt')} />
-          </Field>
-          {form.status === 'wishlist' ? (
-            <div className="flex items-end pb-2 text-xs text-slate-400">Date applied is set when the job leaves Wishlist.</div>
-          ) : (
-            <Field label="Date applied" htmlFor="job-appliedAt" required error={errors.appliedAt}>
-              <input id="job-appliedAt" type="date" max={today} className={inputCls(errors.appliedAt)} value={form.appliedAt} onChange={set('appliedAt')} {...err('appliedAt')} />
-            </Field>
-          )}
-
-          <Field label="Salary range" htmlFor="job-salary">
-            <input id="job-salary" className={inputCls()} value={form.salary} onChange={set('salary')} placeholder="e.g. ₹25-30 LPA or $150-180K" />
-          </Field>
-          <div className="hidden sm:block" />
-
-          <Field label="Job description" htmlFor="job-jobDescription" className="sm:col-span-2" hint="Paste the posting text. Used later for resume matching.">
-            <textarea id="job-jobDescription" rows={6} className={`${inputCls()} resize-y`} value={form.jobDescription} onChange={set('jobDescription')} placeholder="Responsibilities, required skills, experience..." />
-          </Field>
-
-          <Field label="Notes" htmlFor="job-notes" className="sm:col-span-2">
-            <textarea id="job-notes" rows={3} className={`${inputCls()} resize-y`} value={form.notes} onChange={set('notes')} placeholder="Recruiter name, referral, anything to remember..." />
-          </Field>
+          <FormSection title="Details">
+            <FormField label="Job description" htmlFor="job-jobDescription" className="sm:col-span-2" hint="Paste the posting text. Used later by the Job Match Analyzer.">
+              <textarea {...field('jobDescription')} rows={5} className={`${inputClass()} resize-y`} placeholder="Responsibilities, required skills, experience..." />
+            </FormField>
+            <FormField label="Notes" htmlFor="job-notes" className="sm:col-span-2">
+              <textarea {...field('notes')} rows={3} className={`${inputClass()} resize-y`} placeholder="Referral details, interview rounds, anything to remember..." />
+            </FormField>
+          </FormSection>
         </div>
 
+        {duplicates && (
+          <div role="alert" className="shrink-0 border-t border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+            <p className="flex items-center gap-2 font-semibold"><AlertIcon /> This looks like a job you already track</p>
+            <ul className="mt-1.5 space-y-1">
+              {duplicates.slice(0, 3).map(({ job: d, reason }) => (
+                <li key={d.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-medium">{d.company} – {d.role}</span>
+                  <StatusBadge status={d.status} />
+                  <span className="text-xs opacity-80">
+                    {reason === 'url' ? 'same posting URL' : 'same company and job title'} · saved {formatDay(d.savedAt)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
-          {/* Distinct keys stop React reusing the clicked "Keep editing" button as the
-              submit button mid-click, which would submit the form. */}
+          {/* Distinct keys stop React reusing a clicked button as the submit button mid-click. */}
           {confirmDiscard ? (
             <Fragment key="discard-prompt">
               <span role="alert" className="mr-auto text-sm text-amber-700 dark:text-amber-400">Discard unsaved changes?</span>
-              <button type="button" onClick={() => setConfirmDiscard(false)} className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-                Keep editing
-              </button>
-              <button type="button" autoFocus onClick={onClose} className="rounded-md bg-rose-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-rose-700">
-                Discard
-              </button>
+              <Button key="keep" onClick={() => setConfirmDiscard(false)}>Keep editing</Button>
+              <Button key="discard" variant="danger" autoFocus onClick={onClose}>Discard</Button>
+            </Fragment>
+          ) : duplicates ? (
+            <Fragment key="duplicate-prompt">
+              <Button key="back" onClick={() => { setDuplicates(null); document.getElementById('job-company')?.focus(); }}>Go back and edit</Button>
+              <Button key="anyway" variant="primary" autoFocus onClick={() => save(true)}>Save anyway</Button>
             </Fragment>
           ) : (
             <Fragment key="form-actions">
-              <button type="button" onClick={requestClose} className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-                Cancel
-              </button>
-              <button type="submit" className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-offset-slate-900">
-                {isEdit ? 'Save changes' : 'Add job'}
-              </button>
+              <Button key="cancel" onClick={requestClose}>Cancel</Button>
+              <Button key="submit" type="submit" variant="primary">{isEdit ? 'Save changes' : 'Add job'}</Button>
             </Fragment>
           )}
         </div>

@@ -1,4 +1,5 @@
-import { primaryDate } from './services/jobModel.js';
+import { ACTIVE_STATUSES } from './constants.js';
+import { primaryDate, todayISO } from './services/jobModel.js';
 
 export function daysSince(dateStr) {
   if (!dateStr) return null;
@@ -10,23 +11,35 @@ export function daysSince(dateStr) {
   return Math.round((now - then) / 86400000);
 }
 
-/** "Saved 3d ago" for Wishlist, "Applied 3d ago" elsewhere. */
-export function daysLabel(job) {
-  const n = daysSince(primaryDate(job));
-  if (n === null) return '';
-  const verb = job.status === 'wishlist' ? 'Saved' : 'Applied';
-  if (n < 0) return `${verb} in ${-n}d`;
-  if (n === 0) return `${verb} today`;
-  return `${verb} ${n}d ago`;
+/** "3 Dec" (adds the year when it isn't the current year). */
+export function formatDay(dateStr) {
+  if (!dateStr) return '';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  const sameYear = y === new Date().getFullYear();
+  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
 }
 
-export function isValidUrl(value) {
-  try {
-    const u = new URL(value);
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch {
-    return false;
-  }
+/** Card date line: "Saved 3 Dec" for Wishlist, "Applied 3 Dec · 5d ago" for submitted jobs. */
+export function dateLine(job) {
+  if (job.status === 'wishlist') return `Saved ${formatDay(job.savedAt)}`;
+  const day = job.appliedAt || job.savedAt;
+  const n = daysSince(day);
+  const ago = n === null ? '' : n <= 0 ? 'today' : `${n}d ago`;
+  return `Applied ${formatDay(day)}${ago ? ` · ${ago}` : ''}`;
+}
+
+/**
+ * Follow-up label and tone. Overdue/today only matter while the application
+ * is still active; for Offer/Rejected the date is shown neutrally.
+ */
+export function followUpInfo(job) {
+  if (!job.followUpDate) return null;
+  const today = todayISO();
+  const active = ACTIVE_STATUSES.has(job.status);
+  if (active && job.followUpDate < today) return { label: `Follow-up overdue · ${formatDay(job.followUpDate)}`, tone: 'danger' };
+  if (active && job.followUpDate === today) return { label: 'Follow up today', tone: 'warning' };
+  return { label: `Follow up ${formatDay(job.followUpDate)}`, tone: 'neutral' };
 }
 
 /** Sort comparator by the card's date, falling back to createdAt. */
@@ -36,4 +49,10 @@ export function compareByDate(order) {
     const kb = `${primaryDate(b) || ''}|${b.createdAt || ''}`;
     return order === 'oldest' ? ka.localeCompare(kb) : kb.localeCompare(ka);
   };
+}
+
+/** Case-insensitive match on company or job title. */
+export function matchesQuery(job, q) {
+  if (!q) return true;
+  return job.company.toLowerCase().includes(q) || job.role.toLowerCase().includes(q);
 }

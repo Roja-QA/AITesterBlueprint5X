@@ -6,10 +6,10 @@ export default function Column({ status, jobs, sortOrder, onToggleSort, onAdd, o
   const { setNodeRef, isOver } = useDroppable({ id: status.id });
 
   return (
-    <section className="flex h-full w-72 shrink-0 flex-col rounded-xl bg-slate-100/80 dark:bg-slate-900/60" aria-label={`${status.label} column`}>
+    <section className="flex h-full w-72 shrink-0 flex-col rounded-xl border border-slate-200/70 bg-slate-100/70 dark:border-slate-800 dark:bg-slate-900/60" aria-label={`${status.label} column`}>
       <header className="flex items-center justify-between px-3 pt-3 pb-2">
         <div className="flex items-center gap-2">
-          <span className={`h-2 w-2 rounded-full ${status.dot}`} />
+          <span className={`h-2 w-2 rounded-full ${status.dot}`} aria-hidden="true" />
           <h2 className="text-[13px] font-semibold text-slate-700 dark:text-slate-200">{status.label}</h2>
           <span className="rounded-full bg-white px-1.5 text-[11px] font-medium tabular-nums text-slate-500 shadow-sm dark:bg-slate-800 dark:text-slate-400">
             {jobs.length}
@@ -19,8 +19,9 @@ export default function Column({ status, jobs, sortOrder, onToggleSort, onAdd, o
           <button
             type="button"
             onClick={onToggleSort}
-            className="flex items-center gap-1 rounded px-1.5 py-1 text-[11px] text-slate-500 hover:bg-white hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="flex items-center gap-1 rounded px-1.5 py-1 text-[11px] text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 hover:bg-white hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             title={`Sorted by date: ${sortOrder}. Click to toggle.`}
+            aria-label={`${status.label}: sorted ${sortOrder} first. Switch to ${sortOrder === 'newest' ? 'oldest' : 'newest'} first`}
           >
             <SortIcon width={12} height={12} />
             {sortOrder === 'newest' ? 'Newest' : 'Oldest'}
@@ -28,7 +29,7 @@ export default function Column({ status, jobs, sortOrder, onToggleSort, onAdd, o
           <button
             type="button"
             onClick={onAdd}
-            className="rounded p-1 text-slate-500 hover:bg-white hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="rounded p-1 text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 hover:bg-white hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             aria-label={`Add job to ${status.label}`}
             title={`Add to ${status.label}`}
           >
@@ -40,7 +41,7 @@ export default function Column({ status, jobs, sortOrder, onToggleSort, onAdd, o
       <div
         ref={setNodeRef}
         className={`thin-scroll mx-1.5 mb-1.5 flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto rounded-lg p-1.5 transition-colors
-          ${isOver ? 'bg-indigo-100/70 ring-2 ring-indigo-300 ring-inset dark:bg-indigo-500/10 dark:ring-indigo-500/40' : ''}`}
+          ${isOver ? 'bg-brand-50 ring-2 ring-brand-300 ring-inset dark:bg-brand-500/10 dark:ring-brand-500/40' : ''}`}
       >
         {jobs.map((job) => (
           <JobCard key={job.id} job={job} onEdit={onEdit} onDelete={onDelete} />

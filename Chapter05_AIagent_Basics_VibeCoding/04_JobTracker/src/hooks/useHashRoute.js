@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 
-/** Minimal hash router (#/board, #/...) so the current page survives a reload. */
-export function useHashRoute(routes, fallback) {
+/** Minimal hash router (#/applications, ...) so the current page survives a reload. */
+export function useHashRoute(routeIds, fallback, aliases = {}) {
   const read = () => {
-    const id = window.location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
-    return routes.some((r) => r.id === id) ? id : fallback;
+    let id = window.location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
+    id = aliases[id] || id;
+    return routeIds.includes(id) ? id : fallback;
   };
   const [route, setRoute] = useState(read);
 
@@ -16,7 +17,8 @@ export function useHashRoute(routes, fallback) {
   }, []);
 
   const navigate = (id) => {
-    window.location.hash = `/${id}`;
+    if (window.location.hash !== `#/${id}`) window.location.hash = `/${id}`;
+    else setRoute(id);
   };
   return [route, navigate];
 }
