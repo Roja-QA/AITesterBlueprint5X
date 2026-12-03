@@ -148,7 +148,8 @@ export default function App() {
       const parsed = JSON.parse(await file.text());
       records = Array.isArray(parsed) ? parsed : parsed?.jobs;
       // Backups from v3 on also carry daily goals; older ones leave goals unchanged.
-      if (parsed?.settings && typeof parsed.settings === 'object' && GOALS_KEY in parsed.settings) importedGoals = normalizeGoals(parsed.settings[GOALS_KEY]);
+      const fileGoals = parsed?.settings?.[GOALS_KEY];
+      if (fileGoals && typeof fileGoals === 'object' && !Array.isArray(fileGoals)) importedGoals = normalizeGoals(fileGoals);
       if (!Array.isArray(records)) throw new Error('No "jobs" array found');
     } catch (err) {
       notify(`Import failed: ${err.message}`, 'error');

@@ -48,11 +48,12 @@ function GoalsForm({ goals, onSave, onClose }) {
               </label>
               <input
                 id={`goal-${g.id}`}
-                type="number"
+                // Text, not type="number": a number box reports "3e" or "-" as empty,
+                // which would silently save "no goal". Digits are checked below.
+                type="text"
                 inputMode="numeric"
-                min={0}
-                max={GOAL_MAX}
-                step={1}
+                autoComplete="off"
+                maxLength={3}
                 value={values[g.id]}
                 onChange={(e) => setValues((v) => ({ ...v, [g.id]: e.target.value }))}
                 placeholder={`e.g. ${EXAMPLES[g.id]}`}

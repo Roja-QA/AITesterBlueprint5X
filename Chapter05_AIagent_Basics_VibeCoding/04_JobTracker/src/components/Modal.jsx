@@ -24,6 +24,14 @@ export default function Modal({ open, onClose, labelledBy, children, size = 'max
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
+    // Move focus into the dialog unless a child already took it (autoFocus or
+    // its own effect): keyboard and screen-reader users start inside.
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.contains(document.activeElement)) {
+      const target = dialog.querySelector('[autofocus]') || dialog.querySelector(FOCUSABLE);
+      target?.focus();
+    }
+
     const onKey = (e) => {
       if (e.key === 'Escape') {
         onCloseRef.current();
@@ -43,10 +51,12 @@ export default function Modal({ open, onClose, labelledBy, children, size = 'max
         first.focus();
       }
     };
-    document.addEventListener('keydown', onKey);
+    // Capture phase: a control that stops key events from bubbling (e.g. card
+    // buttons that must not start a drag) can't swallow Escape or Tab.
+    document.addEventListener('keydown', onKey, true);
 
     return () => {
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
       document.body.style.overflow = prevOverflow;
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
