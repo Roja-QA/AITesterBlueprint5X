@@ -10,7 +10,7 @@ import { matchesQuery } from '../utils.js';
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /** "My Applications": the six-column Kanban board with search. */
-const ApplicationsPage = forwardRef(function ApplicationsPage({ jobs, query, onQueryChange, onAdd, onEdit, onDelete, onMove }, searchRef) {
+const ApplicationsPage = forwardRef(function ApplicationsPage({ jobs, query, onQueryChange, onAdd, onEdit, onDelete, onMove, onFollowUpDone }, searchRef) {
   const q = query.trim().toLowerCase();
   const matches = q ? jobs.filter((j) => matchesQuery(j, q)).length : jobs.length;
 
@@ -31,7 +31,7 @@ const ApplicationsPage = forwardRef(function ApplicationsPage({ jobs, query, onQ
             Save a job you're interested in, then drag it across the board as you apply, follow up and interview.
           </EmptyState>
         ) : (
-          <BoardPage jobs={jobs} query={query} onMove={onMove} onAdd={onAdd} onEdit={onEdit} onDelete={onDelete} />
+          <BoardPage jobs={jobs} query={query} onMove={onMove} onAdd={onAdd} onEdit={onEdit} onDelete={onDelete} onFollowUpDone={onFollowUpDone} />
         )}
       </div>
     </>

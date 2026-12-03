@@ -1,7 +1,7 @@
 /**
  * Form validation and duplicate detection for jobs. Pure functions, no React.
  */
-import { isDateString, todayISO } from './jobModel.js';
+import { isDateString, isTimeString, todayISO } from './jobModel.js';
 
 // Practical email check: something@domain.tld, no spaces.
 const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
@@ -61,6 +61,18 @@ export function validateJobForm(f, today = todayISO()) {
     else if (isDateString(start) && f.followUpDate < start) {
       errors.followUpDate = `Follow-up can’t be before the date ${f.status !== 'wishlist' ? 'applied' : 'saved'} (${formatDay(start)}).`;
     }
+  }
+
+  // Interview date may be in the future (scheduled) or past (attended), but not before applying.
+  if (f.interviewDate) {
+    if (!isDateString(f.interviewDate)) errors.interviewDate = 'Enter a valid date.';
+    else if (f.status !== 'wishlist' && isDateString(f.appliedAt) && f.interviewDate < f.appliedAt) {
+      errors.interviewDate = `Interview can’t be before the date applied (${formatDay(f.appliedAt)}).`;
+    }
+  }
+  if (f.interviewTime) {
+    if (!isTimeString(f.interviewTime)) errors.interviewTime = 'Enter a valid time.';
+    else if (!f.interviewDate) errors.interviewTime = 'Add the interview date too, or clear the time.';
   }
   return errors;
 }

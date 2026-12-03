@@ -2,7 +2,7 @@ import { useDroppable } from '@dnd-kit/core';
 import JobCard from './JobCard.jsx';
 import { PlusIcon, SortIcon } from './Icons.jsx';
 
-export default function Column({ status, jobs, sortOrder, onToggleSort, onAdd, onEdit, onDelete, filtered }) {
+export default function Column({ status, jobs, sortOrder, onToggleSort, onAdd, onEdit, onDelete, onFollowUpDone, filtered }) {
   const { setNodeRef, isOver } = useDroppable({ id: status.id });
 
   return (
@@ -44,7 +44,7 @@ export default function Column({ status, jobs, sortOrder, onToggleSort, onAdd, o
           ${isOver ? 'bg-brand-50 ring-2 ring-brand-300 ring-inset dark:bg-brand-500/10 dark:ring-brand-500/40' : ''}`}
       >
         {jobs.map((job) => (
-          <JobCard key={job.id} job={job} onEdit={onEdit} onDelete={onDelete} />
+          <JobCard key={job.id} job={job} onEdit={onEdit} onDelete={onDelete} onFollowUpDone={onFollowUpDone} />
         ))}
         {jobs.length === 0 && (
           <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-slate-300 py-8 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-500">

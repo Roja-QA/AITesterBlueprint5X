@@ -5,13 +5,16 @@ import Button from './ui/Button.jsx';
 import StatusBadge from './ui/StatusBadge.jsx';
 import { FormField, FormSection, errorProps, inputClass } from './ui/FormField.jsx';
 import { STATUSES } from '../constants.js';
-import { JOB_SOURCES, todayISO } from '../services/jobModel.js';
+import { JOB_SOURCES, toLocalDate, todayISO } from '../services/jobModel.js';
 import { findDuplicates, validateJobForm } from '../services/jobValidation.js';
-import { formatDay } from '../utils.js';
+import { formatDay, formatTime } from '../utils.js';
+
+/** Statuses where an interview date is relevant. */
+const INTERVIEW_STATUSES = new Set(['interview', 'offer', 'rejected']);
 
 export const FORM_FIELDS = [
   'company', 'role', 'linkedinUrl', 'source', 'location', 'status',
-  'savedAt', 'appliedAt', 'followUpDate', 'resume', 'salary',
+  'savedAt', 'appliedAt', 'followUpDate', 'interviewDate', 'interviewTime', 'resume', 'salary',
   'contactName', 'contactEmail', 'jobDescription', 'notes',
 ];
 /** Fields whose change makes a job look like a different posting. */
@@ -48,6 +51,9 @@ function JobForm({ job, initialStatus, jobs, resumeOptions, onClose, onSave }) {
   // Errors appear after the first save attempt, then update as you type.
   const errors = submitted ? validateJobForm(form) : {};
   const today = todayISO();
+  const showInterview = INTERVIEW_STATUSES.has(form.status) || Boolean(form.interviewDate || form.interviewTime);
+  const followUpLog = job?.followUpLog || [];
+  const lastFollowUp = followUpLog.length ? followUpLog[followUpLog.length - 1].doneAt : '';
 
   useEffect(() => {
     firstRef.current?.focus();
@@ -148,9 +154,26 @@ function JobForm({ job, initialStatus, jobs, resumeOptions, onClose, onSave }) {
                 <input {...field('appliedAt')} type="date" max={today} className={inputClass(errors.appliedAt)} />
               </FormField>
             )}
-            <FormField label="Next follow-up" htmlFor="job-followUpDate" error={errors.followUpDate} hint="When to check in with the recruiter or referral.">
+            <FormField
+              label="Next follow-up"
+              htmlFor="job-followUpDate"
+              error={errors.followUpDate}
+              hint={followUpLog.length
+                ? `${followUpLog.length} follow-up${followUpLog.length === 1 ? '' : 's'} done, last on ${formatDay(toLocalDate(lastFollowUp))}. Use “Done” on the card to record one.`
+                : 'When to check in. Use “Done” on the card when you have followed up.'}
+            >
               <input {...field('followUpDate')} type="date" className={inputClass(errors.followUpDate)} />
             </FormField>
+            {showInterview && (
+              <>
+                <FormField label="Interview date" htmlFor="job-interviewDate" error={errors.interviewDate} hint="Upcoming or past. Counts as attended once the date (and time) has passed.">
+                  <input {...field('interviewDate')} type="date" className={inputClass(errors.interviewDate)} />
+                </FormField>
+                <FormField label="Interview time" htmlFor="job-interviewTime" error={errors.interviewTime} hint={form.interviewTime && !errors.interviewTime ? formatTime(form.interviewTime) : 'Your local time.'}>
+                  <input {...field('interviewTime')} type="time" className={inputClass(errors.interviewTime)} />
+                </FormField>
+              </>
+            )}
             <FormField label="Salary range" htmlFor="job-salary">
               <input {...field('salary')} className={inputClass()} placeholder="e.g. ₹25-30 LPA or $150-180K" />
             </FormField>

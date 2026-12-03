@@ -56,3 +56,30 @@ export function matchesQuery(job, q) {
   if (!q) return true;
   return job.company.toLowerCase().includes(q) || job.role.toLowerCase().includes(q);
 }
+
+/** "2:30 PM" (locale style) for a Date or an "HH:MM" string. */
+export function formatTime(value) {
+  let d = value;
+  if (typeof value === 'string') {
+    const [h, m] = value.split(':').map(Number);
+    d = new Date(2000, 0, 1, h, m);
+  }
+  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+/**
+ * Interview label for cards in the Interview column: upcoming, today, or past.
+ * Uses the same "has it happened" rule as the dashboard.
+ */
+export function interviewInfo(job, now = new Date()) {
+  if (job.status !== 'interview' || !job.interviewDate) return null;
+  const today = todayISO();
+  const time = job.interviewTime ? ` · ${formatTime(job.interviewTime)}` : '';
+  if (job.interviewDate > today) return { label: `Interview ${formatDay(job.interviewDate)}${time}`, tone: 'accent' };
+  if (job.interviewDate === today) {
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const over = !job.interviewTime || job.interviewTime <= hhmm;
+    return { label: `Interview today${time}`, tone: over ? 'neutral' : 'warning' };
+  }
+  return { label: `Interviewed ${formatDay(job.interviewDate)}`, tone: 'neutral' };
+}

@@ -3,9 +3,10 @@ import { upgradeJobRecord } from './services/jobModel.js';
 
 // The database keeps its original name so existing data is found after the CareerFlow rename.
 const DB_NAME = 'job-tracker';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 const JOBS = 'jobs';
 const BACKUPS = 'backups';
+const SETTINGS = 'settings';
 
 export const DB_BLOCKED_EVENT = 'careerflow:db-blocked';
 
@@ -36,6 +37,13 @@ async function migrate(db, oldVersion, tx) {
       });
     }
     for (const job of existing) await jobs.put(upgradeJobRecord(job));
+  }
+
+  if (oldVersion < 3) {
+    // v3: a key-value store for user settings that belong with the data
+    // (daily goals). Job records are not changed, so no snapshot is needed;
+    // the new optional job fields read as empty on older records.
+    db.createObjectStore(SETTINGS, { keyPath: 'key' });
   }
 }
 
@@ -123,4 +131,15 @@ export async function replaceAllJobs(jobs) {
 
 export async function getBackups() {
   return (await getDb()).getAll(BACKUPS);
+}
+
+/** A stored setting's value, or `fallback` when it has never been saved. */
+export async function getSetting(key, fallback = null) {
+  const row = await (await getDb()).get(SETTINGS, key);
+  return row ? row.value : fallback;
+}
+
+export async function putSetting(key, value) {
+  await (await getDb()).put(SETTINGS, { key, value, updatedAt: new Date().toISOString() });
+  return value;
 }

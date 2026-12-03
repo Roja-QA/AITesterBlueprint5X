@@ -5,11 +5,11 @@ import Button from '../components/ui/Button.jsx';
 import EmptyState from '../components/ui/EmptyState.jsx';
 import Tag from '../components/ui/Tag.jsx';
 import PostingLink from '../components/PostingLink.jsx';
-import { BellIcon, BookmarkIcon, EditIcon, MapPinIcon, PlusIcon, SendIcon, TrashIcon } from '../components/Icons.jsx';
+import { BellIcon, BookmarkIcon, CheckIcon, EditIcon, MapPinIcon, PlusIcon, SendIcon, TrashIcon } from '../components/Icons.jsx';
 import { compareByDate, followUpInfo, formatDay, matchesQuery } from '../utils.js';
 
 /** "Saved Jobs / Wishlist": jobs saved but not applied to yet, as a list. */
-export default function WishlistPage({ jobs, onAdd, onEdit, onDelete, onMove }) {
+export default function WishlistPage({ jobs, onAdd, onEdit, onDelete, onMove, onFollowUpDone }) {
   const [query, setQuery] = useState('');
   const saved = useMemo(() => jobs.filter((j) => j.status === 'wishlist').sort(compareByDate('newest')), [jobs]);
   const q = query.trim().toLowerCase();
@@ -52,6 +52,17 @@ export default function WishlistPage({ jobs, onAdd, onEdit, onDelete, onMove }) 
                       <span>Saved {formatDay(job.savedAt)}</span>
                       {job.salary && <span>{job.salary}</span>}
                       {followUp && <Tag tone={followUp.tone} icon={<BellIcon width={11} height={11} />}>{followUp.label}</Tag>}
+                      {followUp && (
+                        <button
+                          type="button"
+                          onClick={() => onFollowUpDone(job)}
+                          className="inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-300 dark:hover:bg-brand-500/15"
+                          aria-label={`Mark follow-up done for ${job.company}`}
+                          title="Mark this follow-up as done"
+                        >
+                          <CheckIcon width={12} height={12} /> Done
+                        </button>
+                      )}
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">

@@ -7,6 +7,8 @@
  *   jobDescription, notes, status, contactName, contactEmail,
  *   savedAt: 'YYYY-MM-DD', appliedAt: 'YYYY-MM-DD' | '',
  *   followUpDate: 'YYYY-MM-DD' | '',
+ *   followUpLog: [{ due: 'YYYY-MM-DD' | '', doneAt: ISO }],
+ *   interviewDate: 'YYYY-MM-DD' | '', interviewTime: 'HH:MM' | '',
  *   statusHistory: [{ status, at: ISO, migrated?: true }],
  *   createdAt: ISO, updatedAt: ISO }
  *
@@ -14,7 +16,8 @@
  * and a single `dateApplied` that was also set on Wishlist jobs.
  * contactName, contactEmail and followUpDate were added later without a
  * database version change: records saved before then simply lack them and
- * are read as empty strings.
+ * are read as empty strings. The same holds for followUpLog (read as []),
+ * interviewDate and interviewTime, added with the dashboard stage.
  */
 import { STATUS_BY_ID } from '../constants.js';
 
@@ -24,6 +27,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const pad = (n) => String(n).padStart(2, '0');
 
 export const isDateString = (v) => typeof v === 'string' && DATE_RE.test(v);
+export const isTimeString = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
 /** Local calendar date (YYYY-MM-DD) for a Date, ISO string or timestamp. */
 export function toLocalDate(value = new Date()) {
@@ -42,6 +46,20 @@ export function newId() {
 // Only text and numbers count as values: an object or array from a bad import becomes ''.
 const str = (v) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
 const validStatus = (s) => (STATUS_BY_ID[s] ? s : 'wishlist');
+
+const dateOr = (v) => (isDateString(v) ? v : '');
+/** Interview time only makes sense with a date. */
+function interviewFields(dateValue, timeValue) {
+  const interviewDate = dateOr(dateValue);
+  return { interviewDate, interviewTime: interviewDate && isTimeString(timeValue) ? timeValue : '' };
+}
+/** Completed follow-ups: keep only entries with a real timestamp. */
+function cleanFollowUpLog(log) {
+  if (!Array.isArray(log)) return [];
+  return log
+    .filter((e) => e && typeof e.doneAt === 'string' && !Number.isNaN(Date.parse(e.doneAt)))
+    .map((e) => ({ due: dateOr(e.due), doneAt: e.doneAt }));
+}
 
 /** A job cannot be applied to before it was saved. */
 function clampSavedAt(job) {
@@ -72,6 +90,8 @@ export function createJob(data, now = new Date()) {
     contactName: str(data.contactName).trim(),
     contactEmail: str(data.contactEmail).trim(),
     followUpDate: isDateString(data.followUpDate) ? data.followUpDate : '',
+    followUpLog: [],
+    ...interviewFields(data.interviewDate, data.interviewTime),
     status,
     savedAt: isDateString(data.savedAt) ? data.savedAt : toLocalDate(now),
     appliedAt: status === 'wishlist' ? '' : isDateString(data.appliedAt) ? data.appliedAt : toLocalDate(now),
@@ -92,6 +112,8 @@ export function updateJob(job, changes, now = new Date()) {
   next.status = validStatus(next.status);
   for (const k of ['company', 'role', 'linkedinUrl', 'source', 'location', 'resume', 'salary', 'contactName', 'contactEmail']) next[k] = str(next[k]).trim();
   next.followUpDate = isDateString(next.followUpDate) ? next.followUpDate : '';
+  Object.assign(next, interviewFields(next.interviewDate, next.interviewTime));
+  next.followUpLog = cleanFollowUpLog(next.followUpLog);
 
   if (next.status !== job.status) {
     next.statusHistory = [...(job.statusHistory || []), { status: next.status, at: next.updatedAt }];
@@ -104,6 +126,21 @@ export function updateJob(job, changes, now = new Date()) {
 
 /** Convenience wrapper for drag-and-drop. */
 export const moveJob = (job, status, now = new Date()) => (job.status === status ? job : updateJob(job, { status }, now));
+
+/**
+ * Record a completed follow-up: logs it with the time it was done and the
+ * date it was due, then sets the next follow-up date ('' for none).
+ * Each call is one follow-up, so repeat follow-ups on a job each count.
+ */
+export function completeFollowUp(job, nextDate = '', now = new Date()) {
+  const doneAt = now.toISOString();
+  return {
+    ...job,
+    followUpLog: [...cleanFollowUpLog(job.followUpLog), { due: dateOr(job.followUpDate), doneAt }],
+    followUpDate: dateOr(nextDate),
+    updatedAt: doneAt,
+  };
+}
 
 /**
  * Convert any stored or imported record (v1 or v2) to the v2 shape.
@@ -145,6 +182,8 @@ export function upgradeJobRecord(raw, now = new Date()) {
     contactName: str(raw.contactName).trim(),
     contactEmail: str(raw.contactEmail).trim(),
     followUpDate: isDateString(raw.followUpDate) ? raw.followUpDate : '',
+    followUpLog: cleanFollowUpLog(raw.followUpLog),
+    ...interviewFields(raw.interviewDate, raw.interviewTime),
     status,
     savedAt,
     appliedAt,

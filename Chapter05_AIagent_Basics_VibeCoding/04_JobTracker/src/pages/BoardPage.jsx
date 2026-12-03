@@ -8,7 +8,7 @@ import { CardBody } from '../components/JobCard.jsx';
 const SORT_KEY = 'jt-sort';
 
 /** Kanban board: filtering, per-column sort and drag-and-drop between statuses. */
-export default function BoardPage({ jobs, query, onMove, onAdd, onEdit, onDelete }) {
+export default function BoardPage({ jobs, query, onMove, onAdd, onEdit, onDelete, onFollowUpDone }) {
   const [sortOrders, setSortOrders] = useState(() => {
     try { return JSON.parse(localStorage.getItem(SORT_KEY)) || {}; } catch { return {}; }
   });
@@ -59,6 +59,7 @@ export default function BoardPage({ jobs, query, onMove, onAdd, onEdit, onDelete
             onAdd={() => onAdd(status.id)}
             onEdit={onEdit}
             onDelete={onDelete}
+            onFollowUpDone={onFollowUpDone}
           />
         ))}
       </div>

@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DB_VERSION } from './db.js';
-import { createJob, moveJob, normalizeImportedJob, todayISO, updateJob } from './services/jobModel.js';
+import { completeFollowUp, createJob, moveJob, normalizeImportedJob, todayISO, updateJob } from './services/jobModel.js';
+import { normalizeGoals } from './services/analytics.js';
 import { useJobs } from './hooks/useJobs.js';
+import { GOALS_KEY, useGoals } from './hooks/useGoals.js';
 import { useHashRoute } from './hooks/useHashRoute.js';
 import { usePersistentStorage } from './hooks/usePersistentStorage.js';
 import { DEFAULT_ROUTE, READY_ROUTES, ROUTE_ALIASES } from './routes.js';
 import AppShell from './components/layout/AppShell.jsx';
+import OverviewPage from './pages/OverviewPage.jsx';
 import ApplicationsPage from './pages/ApplicationsPage.jsx';
 import WishlistPage from './pages/WishlistPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import JobFormModal from './components/JobFormModal.jsx';
 import ConfirmDialog from './components/ConfirmDialog.jsx';
+import FollowUpDoneDialog from './components/FollowUpDoneDialog.jsx';
+import GoalsDialog from './components/dashboard/GoalsDialog.jsx';
 
 function useTheme() {
   const [theme, setTheme] = useState(() => (document.documentElement.classList.contains('dark') ? 'dark' : 'light'));
@@ -28,6 +33,9 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const notify = useCallback((msg, tone = 'ok') => setToast({ msg, tone, key: Date.now() }), []);
   const { jobs, status: dbStatus, error: dbError, add, update, remove, replaceAll } = useJobs(notify);
+  const { goals, save: saveGoals } = useGoals(dbStatus === 'ready', notify);
+  const [goalsOpen, setGoalsOpen] = useState(false);
+  const [followUpJob, setFollowUpJob] = useState(null);
 
   const [route, navigate] = useHashRoute(ROUTE_IDS, DEFAULT_ROUTE, ROUTE_ALIASES);
   const [query, setQuery] = useState('');
@@ -52,7 +60,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e) => {
       const tag = e.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || form.open || confirm) return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || form.open || confirm || goalsOpen || followUpJob) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser/OS shortcuts alone
       if (document.querySelector('[role=dialog]')) return; // e.g. the mobile menu is open
       if (e.key === '/' && route === 'applications') { e.preventDefault(); searchRef.current?.focus(); }
@@ -60,7 +68,7 @@ export default function App() {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [form.open, confirm, route, openForm]);
+  }, [form.open, confirm, goalsOpen, followUpJob, route, openForm]);
 
   // Suggestions come only from resume names the user has actually entered.
   const resumeOptions = useMemo(() => {
@@ -92,6 +100,21 @@ export default function App() {
     if (await handleMove(job, status)) notify(`${job.company} moved to Applied`);
   };
 
+  const handleFollowUpDone = async (job, nextDate) => {
+    setFollowUpJob(null);
+    if (await update(job.id, (latest) => completeFollowUp(latest, nextDate))) notify(`Follow-up recorded for ${job.company}`);
+  };
+
+  const handleSaveGoals = async (next) => {
+    setGoalsOpen(false);
+    if (await saveGoals(next)) notify('Daily goals saved');
+  };
+
+  const openJobById = (id) => {
+    const job = jobs.find((j) => j.id === id);
+    if (job) openEdit(job);
+  };
+
   const askDelete = (job) =>
     setConfirm({
       title: 'Delete this job?',
@@ -106,7 +129,7 @@ export default function App() {
 
   // ----- Export / Import -----
   const handleExport = () => {
-    const payload = { app: 'careerflow', version: DB_VERSION, exportedAt: new Date().toISOString(), jobs };
+    const payload = { app: 'careerflow', version: DB_VERSION, exportedAt: new Date().toISOString(), jobs, settings: { [GOALS_KEY]: goals } };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = Object.assign(document.createElement('a'), { href: url, download: `careerflow-backup-${todayISO()}.json` });
@@ -120,9 +143,12 @@ export default function App() {
     e.target.value = '';
     if (!file) return;
     let records;
+    let importedGoals = null;
     try {
       const parsed = JSON.parse(await file.text());
       records = Array.isArray(parsed) ? parsed : parsed?.jobs;
+      // Backups from v3 on also carry daily goals; older ones leave goals unchanged.
+      if (parsed?.settings && typeof parsed.settings === 'object' && GOALS_KEY in parsed.settings) importedGoals = normalizeGoals(parsed.settings[GOALS_KEY]);
       if (!Array.isArray(records)) throw new Error('No "jobs" array found');
     } catch (err) {
       notify(`Import failed: ${err.message}`, 'error');
@@ -148,17 +174,19 @@ export default function App() {
       : `This imports ${plural(valid.length, 'job')} from "${file.name}".`;
     setConfirm({
       title: 'Restore from backup?',
-      message: `${action}${skipped ? ` ${skipped} record(s) will be skipped.` : ''}${jobs.length ? ' A snapshot of your current data is kept in the database.' : ''}`,
+      message: `${action}${importedGoals ? ' Your daily goals are restored from the file too.' : ''}${skipped ? ` ${skipped} record(s) will be skipped.` : ''}${jobs.length ? ' A snapshot of your current data is kept in the database.' : ''}`,
       confirmLabel: 'Replace data',
       tone: 'primary',
       onConfirm: async () => {
         setConfirm(null);
-        if (await replaceAll(valid)) notify(`Imported ${plural(valid.length, 'job')}`);
+        if (!(await replaceAll(valid))) return;
+        if (importedGoals) await saveGoals(importedGoals);
+        notify(`Imported ${plural(valid.length, 'job')}`);
       },
     });
   };
 
-  const pageProps = { jobs, onAdd: openForm, onEdit: openEdit, onDelete: askDelete };
+  const pageProps = { jobs, onAdd: openForm, onEdit: openEdit, onDelete: askDelete, onFollowUpDone: setFollowUpJob };
 
   return (
     <AppShell
@@ -182,6 +210,9 @@ export default function App() {
             <strong className="block">Could not open your data</strong>
             {dbError} Your existing data has not been changed. Try reloading the page.
           </div>
+        )}
+        {dbStatus === 'ready' && route === 'overview' && (
+          <OverviewPage jobs={jobs} goals={goals} onEditGoals={() => setGoalsOpen(true)} onAdd={openForm} onOpenJob={openJobById} />
         )}
         {dbStatus === 'ready' && route === 'applications' && (
           <ApplicationsPage ref={searchRef} {...pageProps} query={query} onQueryChange={setQuery} onMove={handleMove} />
@@ -210,6 +241,9 @@ export default function App() {
         onClose={closeForm}
         onSave={handleSave}
       />
+
+      <FollowUpDoneDialog job={followUpJob} onConfirm={handleFollowUpDone} onClose={() => setFollowUpJob(null)} />
+      <GoalsDialog open={goalsOpen} goals={goals} onSave={handleSaveGoals} onClose={() => setGoalsOpen(false)} />
 
       <ConfirmDialog
         open={Boolean(confirm)}

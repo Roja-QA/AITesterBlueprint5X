@@ -1,7 +1,7 @@
 import { useDraggable } from '@dnd-kit/core';
 import { STATUS_BY_ID } from '../constants.js';
-import { dateLine, followUpInfo } from '../utils.js';
-import { BellIcon, CalendarIcon, EditIcon, FileIcon, MapPinIcon, TrashIcon } from './Icons.jsx';
+import { dateLine, followUpInfo, interviewInfo } from '../utils.js';
+import { BellIcon, CalendarIcon, CheckIcon, ClockIcon, EditIcon, FileIcon, MapPinIcon, TrashIcon } from './Icons.jsx';
 import StatusBadge from './ui/StatusBadge.jsx';
 import Tag from './ui/Tag.jsx';
 import PostingLink from './PostingLink.jsx';
@@ -12,9 +12,10 @@ const stop = (e) => e.stopPropagation();
 export const isolate = { onPointerDown: stop, onKeyDown: stop };
 
 /** Presentational card, shared by the board and the drag overlay. */
-export function CardBody({ job, onEdit, onDelete, overlay = false }) {
+export function CardBody({ job, onEdit, onDelete, onFollowUpDone, overlay = false }) {
   const status = STATUS_BY_ID[job.status];
   const followUp = followUpInfo(job);
+  const interview = interviewInfo(job);
   return (
     <div
       className={`group rounded-lg border border-l-4 ${status.accent} border-y-slate-200 border-r-slate-200 bg-white p-3 shadow-sm transition-shadow
@@ -52,10 +53,29 @@ export function CardBody({ job, onEdit, onDelete, overlay = false }) {
           </Tag>
         )}
         {job.salary && <Tag>{job.salary}</Tag>}
-        {followUp && (
-          <Tag tone={followUp.tone} icon={<BellIcon width={11} height={11} />} title={`Next follow-up: ${job.followUpDate}`}>
-            {followUp.label}
+        {interview && (
+          <Tag tone={interview.tone} icon={<ClockIcon width={11} height={11} />}>
+            {interview.label}
           </Tag>
+        )}
+        {followUp && (
+          <span className="inline-flex max-w-full items-center gap-0.5">
+            <Tag tone={followUp.tone} icon={<BellIcon width={11} height={11} />} title={`Next follow-up: ${job.followUpDate}`}>
+              {followUp.label}
+            </Tag>
+            {!overlay && onFollowUpDone && (
+              <button
+                type="button"
+                {...isolate}
+                onClick={(e) => { stop(e); onFollowUpDone(job); }}
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-md px-1 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-300 dark:hover:bg-brand-500/15"
+                aria-label={`Mark follow-up done for ${job.company}`}
+                title="Mark this follow-up as done"
+              >
+                <CheckIcon width={12} height={12} /> Done
+              </button>
+            )}
+          </span>
         )}
       </div>
 
@@ -93,7 +113,7 @@ export function CardBody({ job, onEdit, onDelete, overlay = false }) {
   );
 }
 
-export default function JobCard({ job, onEdit, onDelete }) {
+export default function JobCard({ job, onEdit, onDelete, onFollowUpDone }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: job.id, data: { status: job.status } });
   return (
     <div
@@ -108,7 +128,7 @@ export default function JobCard({ job, onEdit, onDelete }) {
       className={`touch-none rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${isDragging ? 'opacity-30' : ''}`}
       aria-label={`${job.company}, ${job.role}, ${STATUS_BY_ID[job.status].label}. Press space to pick up and move.`}
     >
-      <CardBody job={job} onEdit={onEdit} onDelete={onDelete} />
+      <CardBody job={job} onEdit={onEdit} onDelete={onDelete} onFollowUpDone={onFollowUpDone} />
     </div>
   );
 }

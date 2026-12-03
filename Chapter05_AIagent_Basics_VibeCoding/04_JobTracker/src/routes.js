@@ -8,7 +8,7 @@ export const NAV_GROUPS = [
   {
     label: 'My job search',
     items: [
-      { id: 'overview', label: 'Overview', icon: OverviewIcon, ready: false, stage: 'Analytics' },
+      { id: 'overview', label: 'Overview', icon: OverviewIcon, ready: true },
       { id: 'applications', label: 'My Applications', icon: BoardIcon, ready: true },
       { id: 'wishlist', label: 'Saved Jobs / Wishlist', icon: BookmarkIcon, ready: true },
       { id: 'interviews', label: 'Interview Calendar', icon: CalendarIcon, ready: false, stage: 'Interviews' },

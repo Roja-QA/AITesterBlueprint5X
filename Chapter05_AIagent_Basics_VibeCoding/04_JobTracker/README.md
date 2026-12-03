@@ -25,10 +25,11 @@ The sidebar groups pages under **My job search**, **My career tools** and **Sett
 
 | Page | Status |
 |------|--------|
+| Overview | Dashboard: daily tracker and goals, KPIs, charts, recent activity (`#/overview`) |
 | My Applications | Kanban board (default page, `#/applications`) |
 | Saved Jobs / Wishlist | List of Wishlist jobs with search and *Mark applied* (`#/wishlist`) |
 | Settings & Data Backup | Theme, export/restore, storage status, shortcuts (`#/settings`) |
-| Overview, Interview Calendar, Follow-up Reminders, My Resumes, Job Match Analyzer, Interview Preparation, My Offers | Shown greyed out with a **Soon** label until their stage is built |
+| Interview Calendar, Follow-up Reminders, My Resumes, Job Match Analyzer, Interview Preparation, My Offers | Shown greyed out with a **Soon** label until their stage is built |
 
 Old `#/board` links still open My Applications.
 
@@ -55,6 +56,33 @@ Old `#/board` links still open My Applications.
 
 Shortcuts: `N` adds a job, `/` focuses search, `Esc` closes dialogs, double-click a card to edit it. Shortcuts ignore Ctrl/Alt/Cmd combinations.
 
+### Overview dashboard
+
+Everything is worked out from the jobs stored in IndexedDB; nothing is hard-coded.
+
+- **Daily application tracker** with Daily / Weekly / Monthly views: jobs saved, applications submitted, follow-ups completed and interviews attended in the current day, week (Monday start) or month.
+- **Daily goals** (save, apply, follow up): stored in the database and included in backups. The weekly and monthly targets are the daily goal × the days so far; a met goal shows a tick and "Goal met".
+- **Application activity** chart: applications per day (14 days), week (12 weeks) or month (12 months). Hover or focus it and use the arrow keys to read values; every chart has a *View as table* option.
+- **Date filter** (Today, This week, This month, All time, Custom) for the KPIs, charts and activity. Cards marked **Now** show the current state.
+- **KPIs:** jobs saved, Wishlist, applications, pending follow-ups (with overdue), interviews scheduled, offers, rejections.
+- **Charts:** jobs by status, applications by source, conversion (application → interview, interview → offer), resume performance.
+- **Recent activity** from real timestamps; click a company to open the job.
+- **Follow-up done:** a *Done* button next to a card's follow-up date records the follow-up and asks for the next date.
+- **Interview date and time** on the form (shown for Interview, Offer and Rejected). The card shows "Interview 10 Dec · 2:30 PM".
+
+How the numbers are counted:
+
+| Number | Rule |
+|--------|------|
+| Saved | each job once, on its *Date saved* |
+| Applications | each job once, on its *Date applied*. Wishlist jobs never count; moving between columns never adds another |
+| Offers, rejections | once, on the day the job first moved to that status. Jobs from the original Job Tracker have no move dates, so they count only in *All time* |
+| Reached interview | the job was ever in Interview or Offer, or has an interview date |
+| Interview attended / scheduled | attended once the date (and time, if given) has passed; scheduled while still ahead |
+| Follow-ups completed | one per *Done*, on the day it was marked |
+| Application → interview | applications in the period that reached interview ÷ applications in the period |
+| Interview → offer | of those, the ones that reached Offer ÷ the ones that reached interview |
+
 ### Date rules
 
 - Moving a job out of Wishlist sets *Date applied* to today if it's empty.
@@ -69,8 +97,9 @@ IndexedDB database `job-tracker` (the name is kept from the original app so exis
 |-----------|------|----------|
 | `jobs`    | `id` | One record per job (index on `status`) |
 | `backups` | `id` | Automatic snapshots taken before an upgrade or a JSON import |
+| `settings` | `key` | User settings kept with the data: `dailyGoals` (v3) |
 
-### Job record (v2)
+### Job record
 
 | Field          | Type |
 |----------------|------|
@@ -85,19 +114,25 @@ IndexedDB database `job-tracker` (the name is kept from the original app so exis
 | notes          | string |
 | contactName, contactEmail | string; email format checked |
 | followUpDate   | `YYYY-MM-DD` or empty |
+| followUpLog    | `[{ due, doneAt }]`, one entry per completed follow-up |
+| interviewDate, interviewTime | `YYYY-MM-DD` and `HH:MM`, or empty |
 | status         | `wishlist` \| `applied` \| `followup` \| `interview` \| `offer` \| `rejected` |
 | savedAt        | `YYYY-MM-DD` |
 | appliedAt      | `YYYY-MM-DD`, or empty while in Wishlist |
 | statusHistory  | `[{ status, at, migrated? }]` |
 | createdAt, updatedAt | ISO timestamps |
 
-`contactName`, `contactEmail` and `followUpDate` were added without a database version change. Older records simply don't have them and are read as empty.
+`contactName`, `contactEmail`, `followUpDate`, `followUpLog`, `interviewDate` and `interviewTime` were added without changing job records in a migration. Older records simply don't have them and are read as empty.
 
 ### Migrations
 
 Migrations live in `src/db.js` and run once, in order, when the app opens an older database. If a step fails, the whole upgrade is rolled back and the old data is left untouched.
 
 - **v1 → v2:** saves a snapshot of all v1 jobs in `backups`, then upgrades each job. The old `dateApplied` becomes `savedAt` for Wishlist jobs and `appliedAt` for the rest. New fields start empty, and each job gets one history entry for its current status, marked `migrated`.
+
+- **v2 → v3:** adds the `settings` store for daily goals. Job records are not touched.
+
+Backups exported from v3 also carry the daily goals; restoring an older backup leaves your goals as they are.
 
 If another tab still has the old version open, the upgrade waits and the page says so.
 
@@ -113,9 +148,12 @@ src/
   index.css                 Tailwind setup and brand colour tokens (royal blue, soft purple)
   services/jobModel.js      job record rules: create, update, move, upgrade, import checks
   services/jobValidation.js form validation and duplicate detection
+  services/analytics.js     dashboard calculations: ranges, KPIs, tracker, goals, series, conversion, activity
   hooks/useJobs.js          jobs state backed by IndexedDB
+  hooks/useGoals.js         daily goals in the settings store, synced across tabs
   hooks/useHashRoute.js     page navigation through the URL hash (#/applications)
   hooks/usePersistentStorage.js  asks the browser to keep the data and reports the answer
+  pages/OverviewPage.jsx    Overview dashboard
   pages/ApplicationsPage.jsx  My Applications (header, search, board)
   pages/BoardPage.jsx       Kanban board and drag-and-drop
   pages/WishlistPage.jsx    Saved Jobs list
@@ -123,7 +161,10 @@ src/
   components/
     layout/AppShell.jsx     sidebar on desktop, menu drawer on tablet/phone
     layout/Sidebar.jsx      brand, Add job, grouped navigation, storage status, theme
-    ui/                     Button, StatusBadge, Tag, PageHeader, EmptyState, SearchInput, FormField
+    ui/                     Button, StatusBadge, Tag, PageHeader, EmptyState, SearchInput, FormField, Segmented
+    charts/                 ColumnChart, BarList, Meter, ChartCard (with "View as table")
+    dashboard/              ActivityTracker, KpiGrid, RangeFilter, ActivityFeed, GoalsDialog
+    FollowUpDoneDialog.jsx  records a completed follow-up and the next date
     Column.jsx, JobCard.jsx board column and card
     PostingLink.jsx         link to the original posting (LinkedIn or other site)
     JobFormModal.jsx        reusable add/edit form
