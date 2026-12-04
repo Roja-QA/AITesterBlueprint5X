@@ -2,16 +2,18 @@ import { openDB } from 'idb';
 import { upgradeJobRecord } from './services/jobModel.js';
 import { normalizeResume, resumeLabel } from './services/resumeModel.js';
 import { normalizeQuestion } from './services/questionModel.js';
+import { normalizeAnalysis } from './services/analysisModel.js';
 
 // The database keeps its original name so existing data is found after the CareerFlow rename.
 const DB_NAME = 'job-tracker';
-export const DB_VERSION = 6;
+export const DB_VERSION = 7;
 const JOBS = 'jobs';
 const BACKUPS = 'backups';
 const SETTINGS = 'settings';
 const RESUMES = 'resumes';
 const RESUME_FILES = 'resumeFiles';
 const QUESTIONS = 'questions';
+const ANALYSES = 'analyses';
 
 export const DB_BLOCKED_EVENT = 'careerflow:db-blocked';
 
@@ -100,6 +102,11 @@ async function migrate(db, oldVersion, tx) {
       });
     }
     for (const job of existing) await jobs.put(upgradeJobRecord(job));
+  }
+
+  if (oldVersion < 7) {
+    // v7 (Stage 6): saved Job Match analyses. Nothing else changes.
+    db.createObjectStore(ANALYSES, { keyPath: 'id' }).createIndex('jobKey', 'jobKey');
   }
 }
 
@@ -322,5 +329,30 @@ export async function putQuestions(list) {
   const db = await getDb();
   const tx = db.transaction(QUESTIONS, 'readwrite');
   await Promise.all(list.map((q) => tx.store.put(q)));
+  await tx.done;
+}
+
+// ---------- Job Match analyses (v7) ----------
+export async function getAllAnalyses() {
+  return (await (await getDb()).getAll(ANALYSES)).map(normalizeAnalysis).filter(Boolean);
+}
+
+export async function putAnalysis(analysis) {
+  await (await getDb()).put(ANALYSES, analysis);
+  return analysis;
+}
+
+export async function deleteAnalysesInDb(ids) {
+  const db = await getDb();
+  const tx = db.transaction(ANALYSES, 'readwrite');
+  await Promise.all(ids.map((id) => tx.store.delete(id)));
+  await tx.done;
+}
+
+/** Add or replace several analyses (restoring a backup). Others are kept. */
+export async function putAnalyses(list) {
+  const db = await getDb();
+  const tx = db.transaction(ANALYSES, 'readwrite');
+  await Promise.all(list.map((a) => tx.store.put(a)));
   await tx.done;
 }

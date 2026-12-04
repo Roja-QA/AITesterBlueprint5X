@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DB_VERSION } from './db.js';
 import { allFollowUps, completeFollowUp, createJob, isOpenJob, moveJob, normalizeImportedJob, todayISO, updateJob } from './services/jobModel.js';
 import { EMPTY_FILTERS } from './services/filters.js';
@@ -6,9 +6,11 @@ import { normalizeGoals } from './services/analytics.js';
 import { resumeUsage } from './services/resumeModel.js';
 import { allRounds, removeRound, roundTitle } from './services/interviewModel.js';
 import { createQuestion, findDuplicateQuestion, normalizeQuestion } from './services/questionModel.js';
+import { normalizeAnalysis } from './services/analysisModel.js';
 import { useJobs } from './hooks/useJobs.js';
 import { useResumes } from './hooks/useResumes.js';
 import { useQuestions } from './hooks/useQuestions.js';
+import { useAnalyses } from './hooks/useAnalyses.js';
 import { GOALS_KEY, useGoals } from './hooks/useGoals.js';
 import { useHashRoute } from './hooks/useHashRoute.js';
 import { useToday } from './hooks/useToday.js';
@@ -23,6 +25,8 @@ import FollowUpsPage from './pages/FollowUpsPage.jsx';
 import ResumesPage from './pages/ResumesPage.jsx';
 import InterviewsPage from './pages/InterviewsPage.jsx';
 import PrepPage from './pages/PrepPage.jsx';
+// The analyzer (PDF reader, skill list, matching rules) loads only when its page is opened.
+const MatchPage = lazy(() => import('./pages/MatchPage.jsx'));
 import RoundDialog from './components/interviews/RoundDialog.jsx';
 import JobPanel from './components/JobPanel.jsx';
 import JobFormModal from './components/JobFormModal.jsx';
@@ -49,6 +53,7 @@ export default function App() {
   const { goals, save: saveGoals } = useGoals(dbStatus === 'ready', notify);
   const library = useResumes(dbStatus === 'ready', notify);
   const questionBank = useQuestions(dbStatus === 'ready', notify);
+  const matchHistory = useAnalyses(dbStatus === 'ready', notify);
   const [roundTarget, setRoundTarget] = useState(null); // { jobId, roundId|null, tab }
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [followUpTarget, setFollowUpTarget] = useState(null); // { jobId, followUpId? }
@@ -246,7 +251,7 @@ export default function App() {
 
   // ----- Export / Import -----
   const handleExport = () => {
-    const payload = { app: 'careerflow', version: DB_VERSION, exportedAt: new Date().toISOString(), jobs, questions: questionBank.questions, settings: { [GOALS_KEY]: goals } };
+    const payload = { app: 'careerflow', version: DB_VERSION, exportedAt: new Date().toISOString(), jobs, questions: questionBank.questions, analyses: matchHistory.analyses, settings: { [GOALS_KEY]: goals } };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = Object.assign(document.createElement('a'), { href: url, download: `careerflow-backup-${todayISO()}.json` });
@@ -262,6 +267,7 @@ export default function App() {
     let records;
     let importedGoals = null;
     let importedQuestions = [];
+    let importedAnalyses = [];
     try {
       const parsed = JSON.parse(await file.text());
       records = Array.isArray(parsed) ? parsed : parsed?.jobs;
@@ -271,6 +277,8 @@ export default function App() {
       if (!Array.isArray(records)) throw new Error('No "jobs" array found');
       // Backups from v6 on also carry the question bank; it is merged, never cleared.
       if (Array.isArray(parsed?.questions)) importedQuestions = parsed.questions.map(normalizeQuestion).filter(Boolean);
+      // Backups from v7 on also carry saved Job Match analyses; merged the same way.
+      if (Array.isArray(parsed?.analyses)) importedAnalyses = parsed.analyses.map(normalizeAnalysis).filter(Boolean);
     } catch (err) {
       notify(`Import failed: ${err.message}`, 'error');
       return;
@@ -295,7 +303,7 @@ export default function App() {
       : `This imports ${plural(valid.length, 'job')} from "${file.name}".`;
     setConfirm({
       title: 'Restore from backup?',
-      message: `${action}${importedGoals ? ' Your daily goals are restored from the file too.' : ''}${importedQuestions.length ? ` ${plural(importedQuestions.length, 'interview question')} will be added to (or updated in) your question bank.` : ''}${skipped ? ` ${skipped} record(s) will be skipped.` : ''}${jobs.length ? ' A snapshot of your current data is kept in the database.' : ''}`,
+      message: `${action}${importedGoals ? ' Your daily goals are restored from the file too.' : ''}${importedQuestions.length ? ` ${plural(importedQuestions.length, 'interview question')} will be added to (or updated in) your question bank.` : ''}${importedAnalyses.length ? ` ${importedAnalyses.length} saved job match ${importedAnalyses.length === 1 ? 'analysis' : 'analyses'} will be added.` : ''}${skipped ? ` ${skipped} record(s) will be skipped.` : ''}${jobs.length ? ' A snapshot of your current data is kept in the database.' : ''}`,
       confirmLabel: 'Replace data',
       tone: 'primary',
       onConfirm: async () => {
@@ -303,6 +311,7 @@ export default function App() {
         if (!(await replaceAll(valid))) return;
         if (importedGoals) await saveGoals(importedGoals);
         if (importedQuestions.length) await questionBank.upsertMany(importedQuestions);
+        if (importedAnalyses.length) await matchHistory.upsertMany(importedAnalyses);
         notify(`Imported ${plural(valid.length, 'job')}`);
       },
     });
@@ -374,6 +383,22 @@ export default function App() {
             notify={notify}
             onOpenRound={setRoundTarget}
           />
+        )}
+        {dbStatus === 'ready' && route === 'match' && (
+          <Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-slate-500">Loading the Job Match Analyzer…</div>}>
+          <MatchPage
+            jobs={jobs}
+            resumes={library.resumes}
+            resumesStatus={library.status}
+            analyses={matchHistory.analyses}
+            analysesStatus={matchHistory.status}
+            onSave={matchHistory.save}
+            onRemove={matchHistory.remove}
+            requestConfirm={setConfirm}
+            notify={notify}
+            onNavigate={navigate}
+          />
+          </Suspense>
         )}
         {dbStatus === 'ready' && route === 'settings' && (
           <SettingsPage

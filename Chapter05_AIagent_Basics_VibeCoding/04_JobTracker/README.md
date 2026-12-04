@@ -33,7 +33,8 @@ The sidebar groups pages under **My job search**, **My career tools** and **Sett
 | My Resumes | Resume library: upload, preview, versions, analytics (`#/resumes`) |
 | Interview Calendar | Every interview round as a list or a month calendar (`#/interviews`) |
 | Interview Preparation | Personal question bank by category (`#/prep`) |
-| Job Match Analyzer, My Offers | Shown greyed out with a **Soon** label until their stage is built |
+| Job Match Analyzer | Compare a job description with a resume version; saved analyses (`#/match`) |
+| My Offers | Shown greyed out with a **Soon** label until its stage is built |
 
 Old `#/board` links still open My Applications.
 
@@ -101,6 +102,31 @@ Resume files and their details are stored in this browser's IndexedDB. **They ar
 - **Where else rounds appear:** the job's details panel has an *Interviews* section (add, update, notes); the add-job form can create the first round (choose its type); the edit form lists the rounds but doesn't change them; a card in the Interview column shows the next round, e.g. "HR Round 10 Dec · 2:30 PM". The job's `interviewDate`/`interviewTime` now follow the rounds (the earliest Scheduled/Rescheduled round, otherwise the latest dated one), so the dashboard keeps working as before.
 - **Question bank (Interview Preparation):** categories Manual Testing, Selenium, Playwright, API Testing, Java, JavaScript / TypeScript, SQL, AI Testing, plus your own. Each question has an answer, tags and a confidence level (To practise, Practising, Confident). Search questions, answers and tags; filter by category and confidence; sort by recent, to practise first, category or A–Z. The same question twice in one category is refused. *Topics to improve* from your rounds are listed at the top.
 
+### Job Match Analyzer (Stage 6)
+
+**This is keyword and rule-based matching, not AI.** It runs entirely in this browser: the resume and the job description are never sent anywhere.
+
+- **Input:** job title, company, job URL (all optional), the job description (required, at least 30 words) and a resume version from My Resumes. *Start from an application* fills these from a saved job; the resume whose target role matches the job title is suggested.
+- **Reading the resume:** DOCX text is read from the Word file; PDF text is read by a small built-in reader (no library, no upload). If no text can be read, the page says why and what to do: a password-protected PDF, a scanned image with almost no text, a damaged file, or a file missing from this browser.
+- **What is compared:**
+  - **Skills** from a fixed list of about 160 testing and software skills (with common spellings, e.g. "RestAssured", "CI/CD"). Each skill the job names is marked *Found*, *Shown through* a more specific skill (MySQL shows SQL) or *Not found*. Skills under a "preferred / nice to have" heading are listed separately. Soft skills are listed but not scored. Whole words only: Java is not found in JavaScript.
+  - **Experience:** the years the job asks for, against the total your resume states ("6 years of experience") or, failing that, your role dates added up (overlaps counted once, education dates ignored).
+  - **Education** level asked for and found (diploma, bachelor's, master's, PhD).
+  - **Responsibilities:** each one is *Shown*, *Partly shown* or *Not shown* by your resume's words and skills.
+  - **Important keywords:** the job's most frequent other words and two-word phrases, with word endings ignored (test, tests, testing). The company's name and common job-ad words are left out.
+  - **Relevant experience:** the resume lines that mention the job's skills or keywords.
+- **Scores**, each with *How this was calculated*:
+  - **Technical skill match:** required skills count 2 points, preferred 1; points found ÷ points possible.
+  - **Experience match:** your years ÷ years required, capped at 100%.
+  - **Keyword match:** keywords found ÷ keywords listed; needs at least 5 keywords, otherwise it is not scored.
+  - **Overall:** skills 50%, experience 25%, keywords 25%. A part that can't be scored (e.g. the job states no years) is left out and the rest are re-weighted, and the explanation says so.
+  - 75%+ is a *Strong match*, 50–74% a *Partial match*, below 50% a *Low match*.
+- **Recommendations:** skills to highlight (only skills already in your resume), job wording to use *when it truly describes your work*, experience sections to improve, and gaps to prepare for. **It never suggests adding a skill or experience you don't have**; missing skills are listed as gaps to prepare for.
+- **About this score:** every result lists the limits: a fixed skill list, words not proficiency, simple year and degree patterns, PDF layout loss, and that employers use their own rules.
+- **Saved analyses:** *Save analysis* stores the job, the resume version (its name is kept even if the resume is later renamed or deleted) and the full result. The *Saved* view groups analyses by job description, shows the latest result per resume version side by side, and lets you search, open, re-run, analyze another resume for the job, delete one analysis or all for a job (both confirmed).
+- **Compare versions:** run the same job description against several resume versions at once and see them side by side, with the best one marked; *Save all* keeps them.
+- Saved analyses are included in the JSON backup; restoring adds or updates them and never deletes any.
+
 ### Overview dashboard
 
 Everything is worked out from the jobs stored in IndexedDB; nothing is hard-coded.
@@ -138,7 +164,7 @@ How the numbers are counted:
 
 ## Data
 
-IndexedDB database `job-tracker` (the name is kept from the original app so existing data is found). Current version: **6**.
+IndexedDB database `job-tracker` (the name is kept from the original app so existing data is found). Current version: **7**.
 
 | Store     | Key  | Contents |
 |-----------|------|----------|
@@ -148,6 +174,7 @@ IndexedDB database `job-tracker` (the name is kept from the original app so exis
 | `resumes` | `id` | One record per resume version (index on `familyId`) (v5) |
 | `resumeFiles` | `id` | The file bytes of each version, under the same `id`: `{ id, data: ArrayBuffer, type, name }` (v5) |
 | `questions` | `id` | The interview question bank (index on `category`) (v6) |
+| `analyses` | `id` | Saved Job Match analyses (index on `jobKey`) (v7) |
 
 ### Question record
 
@@ -160,6 +187,22 @@ IndexedDB database `job-tracker` (the name is kept from the original app so exis
 | confidence | `new` \| `practising` \| `confident` |
 | source | where it was asked, e.g. "Acme – HR Round", or empty |
 | createdAt, updatedAt | ISO timestamps |
+
+### Analysis record
+
+| Field | Type |
+|-------|------|
+| id | UUID |
+| jobKey | `jd-<hash>-<length>` of the job description; the same description gives the same key, which groups resume versions |
+| jobTitle, company, jobUrl, jobDescription | as entered |
+| jobId | the application it started from, or empty |
+| resumeId, resumeFamilyId | the resume version compared |
+| resumeLabel, resumeFileName | snapshot, e.g. "QA Resume – Version 2" |
+| engineVersion | version of the matching rules (1) |
+| result | scores with explanations, skills, experience, education, responsibilities, keywords, relevant experience, recommendations |
+| createdAt | ISO timestamp |
+
+The resume's text is not stored; it is read from the file again when needed.
 
 ### Interview round (inside a job's `interviews`)
 
@@ -236,7 +279,9 @@ Migrations live in `src/db.js` and run once, in order, when the app opens an old
 
 - **v5 → v6 (Stage 5):** adds the `questions` store, saves a snapshot of all jobs in `backups` (`pre-v6-…`), then gives each job an `interviews` list. A job's single interview date becomes one round named "Interview", marked `migrated`: Completed if the date has passed, otherwise Scheduled. Jobs without an interview date get an empty list. Nothing else changes.
 
-Backups exported from v6 on also carry the question bank; restoring one adds or updates those questions and never deletes any. Backups exported from v3 on also carry the daily goals; restoring an older backup leaves your goals as they are. Restoring a backup from any earlier version converts its jobs the same way as the migration.
+- **v6 → v7 (Stage 6):** adds the `analyses` store. No existing record is changed.
+
+Backups exported from v7 on also carry saved job match analyses; restoring one adds or updates them and never deletes any. Backups exported from v6 on also carry the question bank; restoring one adds or updates those questions and never deletes any. Backups exported from v3 on also carry the daily goals; restoring an older backup leaves your goals as they are. Restoring a backup from any earlier version converts its jobs the same way as the migration.
 
 If another tab still has the old version open, the upgrade waits and the page says so.
 
@@ -264,6 +309,13 @@ src/
   services/interviewModel.js interview rounds: validation, add/update/reschedule/remove, upgrade, calendar lists
   services/questionModel.js question bank: validation, duplicates, search/filter/sort
   hooks/useQuestions.js     question bank backed by IndexedDB, synced across tabs
+  services/pdfText.js       PDF text reader (built-in, no library): fonts, object streams, word gaps
+  services/resumeText.js    text of a stored resume version (PDF or DOCX), with clear errors
+  services/skillCatalog.js  skills list with spellings and what each skill shows
+  services/matchText.js     shared text normalising and job-description keys
+  services/matchAnalyzer.js rule-based matching, scores with explanations, recommendations, limitations
+  services/analysisModel.js saved analysis records: create, clean, group by job, compare versions
+  hooks/useAnalyses.js      saved analyses backed by IndexedDB, synced across tabs
   hooks/useHashRoute.js     page navigation through the URL hash (#/applications)
   hooks/usePersistentStorage.js  asks the browser to keep the data and reports the answer
   pages/OverviewPage.jsx    Overview dashboard
@@ -274,6 +326,7 @@ src/
   pages/ResumesPage.jsx     My Resumes library and resume analytics
   pages/InterviewsPage.jsx  Interview Calendar (list and month view)
   pages/PrepPage.jsx        Interview Preparation question bank
+  pages/MatchPage.jsx       Job Match Analyzer: form, result, compare, saved analyses (loaded on demand)
   pages/SettingsPage.jsx    Settings & Data Backup
   components/
     layout/AppShell.jsx     sidebar on desktop, menu drawer on tablet/phone
@@ -284,6 +337,7 @@ src/
     FollowUpDoneDialog.jsx  completes a follow-up with notes and the next date
     resumes/                upload, edit/rename and preview dialogs; file download
     interviews/             round dialog (details, reschedule, preparation) and question dialog
+    match/                  analysis result and resume version comparison table
     JobPanel.jsx            details panel: outcome, interviews, recruiter, follow-ups, timeline
     FiltersPanel.jsx        filters for My Applications
     Column.jsx, JobCard.jsx board column and card
