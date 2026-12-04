@@ -21,7 +21,7 @@ export const NAV_GROUPS = [
       { id: 'resumes', label: 'My Resumes', icon: FileIcon, ready: true },
       { id: 'match', label: 'Job Match Analyzer', icon: TargetIcon, ready: true },
       { id: 'prep', label: 'Interview Preparation', icon: BookIcon, ready: true },
-      { id: 'offers', label: 'My Offers', icon: AwardIcon, ready: false, stage: 'Offers' },
+      { id: 'offers', label: 'My Offers', icon: AwardIcon, ready: true },
     ],
   },
   {

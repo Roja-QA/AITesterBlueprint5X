@@ -65,7 +65,7 @@ export default function SettingsPage({ theme, onThemeChange, onExport, onImport,
               <Button icon={<UploadIcon />} onClick={onImport} title="Import jobs from a JSON backup">Restore from backup…</Button>
             </div>
             <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-              The backup includes your jobs (with their interview rounds and notes), daily goals, your interview question bank and saved job match analyses. Restoring replaces all current jobs after you confirm; a snapshot of the current data is kept first. Questions and analyses in the file are added; none are deleted. Backups from the older Job Tracker also work.
+              The backup includes your jobs (with their interview rounds and notes), daily goals, your interview question bank, saved job match analyses, and your offers with their decision notes and priorities. Restoring replaces all current jobs after you confirm; a snapshot of the current data is kept first. Questions, analyses and offers in the file are added; none are deleted. Backups from the older Job Tracker also work.
             </p>
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
               Resume files in My Resumes are not included in this backup file. Keep your own copies of them; restoring a backup keeps the resume library as it is, and jobs keep the name of the resume they used.

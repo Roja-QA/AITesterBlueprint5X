@@ -75,7 +75,8 @@ function UploadForm({ familyId: initialFamily, resumes, onUpload, onClose }) {
       const result = await inspectResumeFile(file);
       if (token !== pickToken.current) return;
       setPicked({ file, ...result });
-      if (mode === 'new' && !form.name.trim()) setForm((f) => ({ ...f, name: nameFromFileName(file.name) }));
+      // Read the name as it is now: one typed while the file was being checked is kept.
+      if (mode === 'new') setForm((f) => (f.name.trim() ? f : { ...f, name: nameFromFileName(file.name) }));
     } catch (e) {
       if (token !== pickToken.current) return;
       setFileError(e instanceof ResumeFileError ? e.message : 'This file couldn’t be checked. Try choosing it again.');

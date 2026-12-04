@@ -1,16 +1,20 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DB_VERSION } from './db.js';
-import { allFollowUps, completeFollowUp, createJob, isOpenJob, moveJob, normalizeImportedJob, todayISO, updateJob } from './services/jobModel.js';
+import { allFollowUps, completeFollowUp, createJob, isOpenJob, moveJob, normalizeImportedJob, setOutcome, todayISO, updateJob } from './services/jobModel.js';
 import { EMPTY_FILTERS } from './services/filters.js';
 import { normalizeGoals } from './services/analytics.js';
 import { resumeUsage } from './services/resumeModel.js';
 import { allRounds, removeRound, roundTitle } from './services/interviewModel.js';
 import { createQuestion, findDuplicateQuestion, normalizeQuestion } from './services/questionModel.js';
 import { normalizeAnalysis } from './services/analysisModel.js';
+import {
+  OFFER_STATUS_BY_ID, PRIORITIES_KEY, createOffer, expiryState, normalizeOffer, normalizePriorities, outcomeForOfferStatus, setDecision, setOfferStatus, updateOffer,
+} from './services/offerModel.js';
 import { useJobs } from './hooks/useJobs.js';
 import { useResumes } from './hooks/useResumes.js';
 import { useQuestions } from './hooks/useQuestions.js';
 import { useAnalyses } from './hooks/useAnalyses.js';
+import { useOffers } from './hooks/useOffers.js';
 import { GOALS_KEY, useGoals } from './hooks/useGoals.js';
 import { useHashRoute } from './hooks/useHashRoute.js';
 import { useToday } from './hooks/useToday.js';
@@ -27,6 +31,7 @@ import InterviewsPage from './pages/InterviewsPage.jsx';
 import PrepPage from './pages/PrepPage.jsx';
 // The analyzer (PDF reader, skill list, matching rules) loads only when its page is opened.
 const MatchPage = lazy(() => import('./pages/MatchPage.jsx'));
+const OffersPage = lazy(() => import('./pages/OffersPage.jsx'));
 import RoundDialog from './components/interviews/RoundDialog.jsx';
 import JobPanel from './components/JobPanel.jsx';
 import JobFormModal from './components/JobFormModal.jsx';
@@ -54,6 +59,7 @@ export default function App() {
   const library = useResumes(dbStatus === 'ready', notify);
   const questionBank = useQuestions(dbStatus === 'ready', notify);
   const matchHistory = useAnalyses(dbStatus === 'ready', notify);
+  const offerBook = useOffers(dbStatus === 'ready', notify);
   const [roundTarget, setRoundTarget] = useState(null); // { jobId, roundId|null, tab }
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [followUpTarget, setFollowUpTarget] = useState(null); // { jobId, followUpId? }
@@ -133,6 +139,19 @@ export default function App() {
     const parts = [overdue && `${overdue} overdue`, due && `${due} due today`].filter(Boolean).join(', ');
     return { count: overdue + due, urgent: overdue > 0, title: parts ? `follow-ups: ${parts}` : '' };
   }, [jobs, today]);
+
+  // Sidebar badge: open offers that expire within 3 days, or whose expiry date has passed.
+  const offerBadge = useMemo(() => {
+    let passed = 0;
+    let soon = 0;
+    for (const o of offerBook.offers) {
+      const e = expiryState(o, today, 3);
+      if (e?.kind === 'passed') passed += 1;
+      else if (e) soon += 1;
+    }
+    const parts = [soon && `${soon} expiring soon`, passed && `${passed} past expiry`].filter(Boolean).join(', ');
+    return { count: passed + soon, urgent: soon > 0, title: parts ? `offers: ${parts}` : '' };
+  }, [offerBook.offers, today]);
 
   // Suggestions come only from resume names the user has actually entered.
   const resumeOptions = useMemo(() => {
@@ -223,6 +242,88 @@ export default function App() {
     if (ok) notify(`Added to ${q.category} questions`);
     return ok;
   };
+  // ----- Offers -----
+  /**
+   * Keep the linked application in step with an offer that was just saved:
+   * a newly linked application moves to the Offer column, and accepting or
+   * declining sets its outcome. Each change is added to its timeline.
+   */
+  const syncJobWithOffer = async (prev, next) => {
+    if (!next.jobId || !jobs.some((j) => j.id === next.jobId)) return '';
+    const newLink = !prev || prev.jobId !== next.jobId;
+    const statusChanged = Boolean(prev) && prev.status !== next.status;
+    if (!newLink && !statusChanged) return '';
+    const label = OFFER_STATUS_BY_ID[next.status].label;
+    const messages = [];
+    const ok = await update(next.jobId, (latest) => {
+      const now = new Date();
+      let j = latest;
+      if (newLink && j.status !== 'offer') {
+        j = updateJob(j, { status: 'offer' }, now, { note: 'Offer details added in My Offers' });
+        messages.push('moved to Offer');
+      }
+      const target = outcomeForOfferStatus(next.status);
+      if (target && j.outcome !== target) {
+        j = setOutcome(j, target, now, `Offer ${label.toLowerCase()} (recorded in My Offers)`);
+        messages.push(`outcome set to Offer ${label}`);
+      } else if (!target && statusChanged && outcomeForOfferStatus(prev.status) && j.outcome === outcomeForOfferStatus(prev.status)) {
+        j = setOutcome(j, 'in_progress', now, `Offer set back to ${label} (recorded in My Offers)`);
+        messages.push('outcome set back to In Progress');
+      }
+      if (statusChanged && next.status === 'expired') j = updateJob(j, {}, now, { note: 'Offer expired (recorded in My Offers)' });
+      return j;
+    });
+    return ok && messages.length ? `; application ${messages.join(', ')}` : '';
+  };
+
+  const offerActions = {
+    create: async (form) => {
+      const offer = createOffer(form);
+      if (!(await offerBook.add(offer))) return false;
+      notify(`Offer from ${offer.company} added${await syncJobWithOffer(null, offer)}`);
+      return true;
+    },
+    edit: async (offer, form) => {
+      const next = await offerBook.update(offer.id, (latest) => updateOffer(latest, form));
+      if (!next) return false;
+      notify(`Offer saved${await syncJobWithOffer(offer, next)}`);
+      return true;
+    },
+    setStatus: (offer, status) => {
+      const apply = async () => {
+        const next = await offerBook.update(offer.id, (latest) => setOfferStatus(latest, status));
+        if (next) notify(`${offer.company}: ${OFFER_STATUS_BY_ID[status].label}${await syncJobWithOffer(offer, next)}`);
+      };
+      const other = offerBook.offers.find((o) => o.id !== offer.id && o.status === 'accepted');
+      if (status === 'accepted' && other) {
+        setConfirm({
+          title: 'Accept this offer too?',
+          message: `You have already marked the offer from ${other.company} as accepted. Accepting ${offer.company} as well keeps both; set the other one to Declined if it no longer stands.`,
+          confirmLabel: 'Mark accepted',
+          tone: 'primary',
+          onConfirm: () => { setConfirm(null); apply(); },
+        });
+        return;
+      }
+      apply();
+    },
+    decide: async (offer, decision) => {
+      const next = await offerBook.update(offer.id, (latest) => setDecision(latest, decision));
+      if (next) notify('Decision notes saved');
+      return Boolean(next);
+    },
+    remove: async (offer) => {
+      const ok = await offerBook.remove(offer.id);
+      if (ok) notify('Offer deleted');
+      return ok;
+    },
+  };
+  const savePriorities = async (list) => {
+    const ok = await offerBook.savePriorities(list);
+    if (ok) notify('Priorities saved');
+    return ok;
+  };
+
   const editFromPanel = (job) => {
     setPanelId(null);
     openEdit(jobs.find((j) => j.id === job.id) ?? job);
@@ -251,7 +352,7 @@ export default function App() {
 
   // ----- Export / Import -----
   const handleExport = () => {
-    const payload = { app: 'careerflow', version: DB_VERSION, exportedAt: new Date().toISOString(), jobs, questions: questionBank.questions, analyses: matchHistory.analyses, settings: { [GOALS_KEY]: goals } };
+    const payload = { app: 'careerflow', version: DB_VERSION, exportedAt: new Date().toISOString(), jobs, questions: questionBank.questions, analyses: matchHistory.analyses, offers: offerBook.offers, settings: { [GOALS_KEY]: goals, ...(offerBook.customPriorities ? { [PRIORITIES_KEY]: offerBook.priorities } : {}) } };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = Object.assign(document.createElement('a'), { href: url, download: `careerflow-backup-${todayISO()}.json` });
@@ -268,6 +369,8 @@ export default function App() {
     let importedGoals = null;
     let importedQuestions = [];
     let importedAnalyses = [];
+    let importedOffers = [];
+    let importedPriorities = null;
     try {
       const parsed = JSON.parse(await file.text());
       records = Array.isArray(parsed) ? parsed : parsed?.jobs;
@@ -279,6 +382,9 @@ export default function App() {
       if (Array.isArray(parsed?.questions)) importedQuestions = parsed.questions.map(normalizeQuestion).filter(Boolean);
       // Backups from v7 on also carry saved Job Match analyses; merged the same way.
       if (Array.isArray(parsed?.analyses)) importedAnalyses = parsed.analyses.map(normalizeAnalysis).filter(Boolean);
+      // Backups from v8 on also carry offers (merged) and your offer priorities.
+      if (Array.isArray(parsed?.offers)) importedOffers = parsed.offers.map(normalizeOffer).filter(Boolean);
+      importedPriorities = normalizePriorities(parsed?.settings?.[PRIORITIES_KEY]);
     } catch (err) {
       notify(`Import failed: ${err.message}`, 'error');
       return;
@@ -303,7 +409,7 @@ export default function App() {
       : `This imports ${plural(valid.length, 'job')} from "${file.name}".`;
     setConfirm({
       title: 'Restore from backup?',
-      message: `${action}${importedGoals ? ' Your daily goals are restored from the file too.' : ''}${importedQuestions.length ? ` ${plural(importedQuestions.length, 'interview question')} will be added to (or updated in) your question bank.` : ''}${importedAnalyses.length ? ` ${importedAnalyses.length} saved job match ${importedAnalyses.length === 1 ? 'analysis' : 'analyses'} will be added.` : ''}${skipped ? ` ${skipped} record(s) will be skipped.` : ''}${jobs.length ? ' A snapshot of your current data is kept in the database.' : ''}`,
+      message: `${action}${importedGoals ? ' Your daily goals are restored from the file too.' : ''}${importedQuestions.length ? ` ${plural(importedQuestions.length, 'interview question')} will be added to (or updated in) your question bank.` : ''}${importedAnalyses.length ? ` ${importedAnalyses.length} saved job match ${importedAnalyses.length === 1 ? 'analysis' : 'analyses'} will be added.` : ''}${importedOffers.length ? ` ${plural(importedOffers.length, 'offer')} will be added to (or updated in) My Offers.` : ''}${skipped ? ` ${skipped} record(s) will be skipped.` : ''}${jobs.length ? ' A snapshot of your current data is kept in the database.' : ''}`,
       confirmLabel: 'Replace data',
       tone: 'primary',
       onConfirm: async () => {
@@ -312,6 +418,8 @@ export default function App() {
         if (importedGoals) await saveGoals(importedGoals);
         if (importedQuestions.length) await questionBank.upsertMany(importedQuestions);
         if (importedAnalyses.length) await matchHistory.upsertMany(importedAnalyses);
+        if (importedOffers.length) await offerBook.upsertMany(importedOffers);
+        if (importedPriorities) await offerBook.savePriorities(importedPriorities);
         notify(`Imported ${plural(valid.length, 'job')}`);
       },
     });
@@ -328,7 +436,7 @@ export default function App() {
       theme={theme}
       onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       storage={storage}
-      badges={{ 'follow-ups': followUpBadge, interviews: interviewBadge }}
+      badges={{ 'follow-ups': followUpBadge, interviews: interviewBadge, offers: offerBadge }}
     >
       <main className="flex min-h-0 flex-1 flex-col" id="main">
         {dbStatus === 'loading' && <div className="flex flex-1 items-center justify-center text-sm text-slate-500">Loading your jobs…</div>}
@@ -345,7 +453,7 @@ export default function App() {
           </div>
         )}
         {dbStatus === 'ready' && route === 'overview' && (
-          <OverviewPage jobs={jobs} goals={goals} onEditGoals={() => setGoalsOpen(true)} onAdd={openForm} onOpenJob={openJobById} />
+          <OverviewPage jobs={jobs} offers={offerBook.offers} goals={goals} onEditGoals={() => setGoalsOpen(true)} onAdd={openForm} onOpenJob={openJobById} onOpenOffers={() => navigate('offers')} />
         )}
         {dbStatus === 'ready' && route === 'applications' && (
           <ApplicationsPage ref={searchRef} {...pageProps} query={query} onQueryChange={setQuery} filters={filters} onFiltersChange={setFilters} onMove={handleMove} />
@@ -400,6 +508,22 @@ export default function App() {
           />
           </Suspense>
         )}
+        {dbStatus === 'ready' && route === 'offers' && (
+          <Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-slate-500">Loading My Offers…</div>}>
+          <OffersPage
+            offers={offerBook.offers}
+            priorities={offerBook.priorities}
+            status={offerBook.status}
+            jobs={jobs}
+            today={today}
+            actions={offerActions}
+            onSavePriorities={savePriorities}
+            requestConfirm={setConfirm}
+            onDetails={openDetails}
+            onApplyTo={applyTo}
+          />
+          </Suspense>
+        )}
         {dbStatus === 'ready' && route === 'settings' && (
           <SettingsPage
             theme={theme}
@@ -425,7 +549,16 @@ export default function App() {
         onSave={handleSave}
       />
 
-      <JobPanel job={panelJob} resumeById={resumeById} onClose={() => setPanelId(null)} onEdit={editFromPanel} onApply={(mutate, message) => applyTo(panelId, mutate, message)} onOpenRound={setRoundTarget} />
+      <JobPanel
+        job={panelJob}
+        resumeById={resumeById}
+        offer={panelJob ? offerBook.offers.find((o) => o.jobId === panelJob.id) ?? null : null}
+        onClose={() => setPanelId(null)}
+        onEdit={editFromPanel}
+        onApply={(mutate, message) => applyTo(panelId, mutate, message)}
+        onOpenRound={setRoundTarget}
+        onOpenOffers={() => { setPanelId(null); navigate('offers'); }}
+      />
       <RoundDialog
         target={roundJob && !roundMissing ? { job: roundJob, round: roundItem, tab: roundTarget.tab } : null}
         onApply={applyTo}

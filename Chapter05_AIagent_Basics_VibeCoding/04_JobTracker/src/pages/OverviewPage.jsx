@@ -10,6 +10,7 @@ import ActivityTracker from '../components/dashboard/ActivityTracker.jsx';
 import KpiGrid from '../components/dashboard/KpiGrid.jsx';
 import RangeFilter from '../components/dashboard/RangeFilter.jsx';
 import ActivityFeed from '../components/dashboard/ActivityFeed.jsx';
+import OfferCards from '../components/dashboard/OfferCards.jsx';
 import { OverviewIcon, PlusIcon } from '../components/Icons.jsx';
 import { toLocalDate } from '../services/jobModel.js';
 import {
@@ -35,7 +36,7 @@ function Empty({ children }) {
 }
 
 /** Overview: daily tracker and goals, KPIs, charts and recent activity, all computed from stored jobs. */
-export default function OverviewPage({ jobs, goals, onEditGoals, onAdd, onOpenJob }) {
+export default function OverviewPage({ jobs, offers = [], goals, onEditGoals, onAdd, onOpenJob, onOpenOffers }) {
   const now = useNow();
   const minute = Math.floor(now.getTime() / 60000);
   const today = toLocalDate(now);
@@ -180,6 +181,8 @@ export default function OverviewPage({ jobs, goals, onEditGoals, onAdd, onOpenJo
                   </ul>
                 ) : <Empty>No applications submitted {inPeriod}.</Empty>}
               </ChartCard>
+
+              <OfferCards offers={offers} jobs={jobs} today={today} onOpenOffers={onOpenOffers} />
             </div>
 
             <ChartCard title="Recent activity" description={`What you did ${inPeriod}, newest first.`}>
@@ -195,6 +198,8 @@ export default function OverviewPage({ jobs, goals, onEditGoals, onAdd, onOpenJo
                 <li><strong>Follow-ups completed</strong> count each “Follow-up done”, on the day you marked it.</li>
                 <li><strong>Interviews attended</strong> count interviews whose date has arrived (after the time, if you gave one). <strong>Scheduled</strong> are the ones still ahead.</li>
                 <li><strong>Goals</strong>: the weekly and monthly targets are your daily goal × the days so far in that week or month. Weeks start on Monday.</li>
+                <li><strong>Offers</strong> (card) counts the offers recorded in My Offers by their decision status; the <strong>Offers received</strong> number above counts applications that reached the Offer column.</li>
+                <li><strong>Application outcomes</strong> show the current outcome of every application that left the Wishlist.</li>
                 <li>Days are your computer’s local calendar days.</li>
               </ul>
             </details>

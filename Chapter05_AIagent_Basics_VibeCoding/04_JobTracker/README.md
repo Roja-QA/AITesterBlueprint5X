@@ -34,7 +34,7 @@ The sidebar groups pages under **My job search**, **My career tools** and **Sett
 | Interview Calendar | Every interview round as a list or a month calendar (`#/interviews`) |
 | Interview Preparation | Personal question bank by category (`#/prep`) |
 | Job Match Analyzer | Compare a job description with a resume version; saved analyses (`#/match`) |
-| My Offers | Shown greyed out with a **Soon** label until its stage is built |
+| My Offers | Offer details, side-by-side comparison, decision notes and application outcomes (`#/offers`) |
 
 Old `#/board` links still open My Applications.
 
@@ -127,6 +127,21 @@ Resume files and their details are stored in this browser's IndexedDB. **They ar
 - **Compare versions:** run the same job description against several resume versions at once and see them side by side, with the best one marked; *Save all* keeps them.
 - Saved analyses are included in the JSON backup; restoring adds or updates them and never deletes any.
 
+### My Offers (Stage 7)
+
+A personal record of the offers you receive, not a payroll or compensation tool. Everything stays in this browser.
+
+- **Offer details:** company, job title, status, date received, offer expiry date, currency, **total CTC as stated**, **fixed salary**, **variable pay** (at target), **bonus** (one-time or yearly), benefits, work location, work mode (On-site, Hybrid, Remote), notice period in days, expected joining date and notes.
+- **Pay is never calculated.** The stated CTC is kept as the company stated it and is never worked out from its parts. Under each offer, a note explains how the parts relate to it (e.g. "The other ₹1,00,000 of the stated CTC is made up of items not entered here"). There is **no take-home or in-hand estimate**: that depends on tax rules and deductions the app doesn't know.
+- **Checks:** company and title are required; at least a total CTC or a fixed salary; amounts are yearly figures in digits (`1800000` or `18,00,000`, not "18 LPA") with a live reading aid ("= ₹18,00,000 a year (18 lakh)"); fixed or variable can't exceed the CTC, nor can fixed + variable; notice period is 0–365 whole days; the received date can't be in the future; joining and expiry dates can't be before it (and are checked for a likely wrong year). Warnings (not errors) for a fixed salary under 30% of CTC, an expiry after the joining date, a passed expiry date on an open offer, or a second accepted offer.
+- **Statuses:** Received, Under Review, Accepted, Declined, Expired. An offer is **never set to Expired automatically**: when the expiry date has passed it is flagged with a *Mark as expired* button. Offers expiring within 3 days, or past their expiry date, show a badge on *My Offers* in the sidebar.
+- **History is kept:** every status change is recorded with its time, and every edit to the amounts, dates, location, work mode or notice period keeps the old and new values (e.g. a revised CTC). Shown under *History* on each offer.
+- **Linked to applications:** choose the application an offer came from (one offer per application). Linking moves the application to the Offer column. Accepting sets its outcome to Offer Accepted and declining to Offer Declined; moving the offer back to Received or Under Review sets the outcome back to In Progress. Each change is added to the application's timeline with a note. The application's details panel shows the linked offer. Deleting an offer (after confirming) doesn't change the application; deleting an application keeps its offer.
+- **Compare:** choose 2–4 offers to see side by side: job title, status, fixed salary, variable pay, total stated CTC, bonus, benefits, location, work mode, joining date, notice period, expiry, pros, cons and your preference score. When all offers use the same currency, the highest fixed, variable and CTC figures are marked "Highest". Offers in different currencies are shown as entered, **not converted**, and nothing is marked.
+- **Decision support:** for each offer, pros and cons (one per line), decision notes, and a 1–5 rating against your **personal priorities** (e.g. Pay, Learning and growth, Work-life balance), each with Low, Medium or High importance. You can edit the priorities. The **preference score** is your ratings weighted by importance: Σ(importance × rating) ÷ Σ(importance × 5) over the rated priorities. It reflects only your own ratings.
+- **Outcomes:** counts of applications by outcome (In Progress, Offer Accepted, Offer Declined, Rejected, Withdrawn, No Response), with lists for each showing when the outcome was set and its note. *Record an outcome* marks an open application as Rejected, Withdrawn or No Response with a note. Applications in the Offer column without offer details are listed with *Add offer details*.
+- **Dashboard:** the Overview has an *Offers* card (offers by status and upcoming decision deadlines) and an *Application outcomes* card.
+
 ### Overview dashboard
 
 Everything is worked out from the jobs stored in IndexedDB; nothing is hard-coded.
@@ -164,17 +179,18 @@ How the numbers are counted:
 
 ## Data
 
-IndexedDB database `job-tracker` (the name is kept from the original app so existing data is found). Current version: **7**.
+IndexedDB database `job-tracker` (the name is kept from the original app so existing data is found). Current version: **8**.
 
 | Store     | Key  | Contents |
 |-----------|------|----------|
 | `jobs`    | `id` | One record per job (index on `status`) |
 | `backups` | `id` | Automatic snapshots taken before an upgrade or a JSON import |
-| `settings` | `key` | User settings kept with the data: `dailyGoals` (v3) |
+| `settings` | `key` | User settings kept with the data: `dailyGoals` (v3), `offerPriorities` (v8, once you save your own) |
 | `resumes` | `id` | One record per resume version (index on `familyId`) (v5) |
 | `resumeFiles` | `id` | The file bytes of each version, under the same `id`: `{ id, data: ArrayBuffer, type, name }` (v5) |
 | `questions` | `id` | The interview question bank (index on `category`) (v6) |
 | `analyses` | `id` | Saved Job Match analyses (index on `jobKey`) (v7) |
+| `offers` | `id` | Job offers (index on `jobId`) (v8) |
 
 ### Question record
 
@@ -186,6 +202,25 @@ IndexedDB database `job-tracker` (the name is kept from the original app so exis
 | tags | string[] |
 | confidence | `new` \| `practising` \| `confident` |
 | source | where it was asked, e.g. "Acme – HR Round", or empty |
+| createdAt, updatedAt | ISO timestamps |
+
+### Offer record
+
+| Field | Type |
+|-------|------|
+| id | UUID |
+| jobId | linked application, or empty |
+| company, role, location, benefits, notes | string |
+| currency | `INR` \| `USD` \| `EUR` \| `GBP` \| `AED` \| `SGD` \| `CAD` \| `AUD` |
+| ctc, fixed, variable, bonus | yearly amount as stated, or `null` |
+| bonusType | `one_time` \| `annual` |
+| workMode | `onsite` \| `hybrid` \| `remote`, or empty |
+| noticePeriodDays | 0–365, or `null` |
+| receivedDate, joiningDate, expiryDate | `YYYY-MM-DD` (joining and expiry may be empty) |
+| status | `received` \| `under_review` \| `accepted` \| `declined` \| `expired` |
+| statusHistory | `[{ status, at, note }]` |
+| revisions | `[{ at, changes: [{ field, from, to }] }]` |
+| decision | `{ pros: string[], cons: string[], notes, ratings: { [priorityId]: 1–5 } }` |
 | createdAt, updatedAt | ISO timestamps |
 
 ### Analysis record
@@ -281,7 +316,9 @@ Migrations live in `src/db.js` and run once, in order, when the app opens an old
 
 - **v6 → v7 (Stage 6):** adds the `analyses` store. No existing record is changed.
 
-Backups exported from v7 on also carry saved job match analyses; restoring one adds or updates them and never deletes any. Backups exported from v6 on also carry the question bank; restoring one adds or updates those questions and never deletes any. Backups exported from v3 on also carry the daily goals; restoring an older backup leaves your goals as they are. Restoring a backup from any earlier version converts its jobs the same way as the migration.
+- **v7 → v8 (Stage 7):** adds the `offers` store. No existing record is changed; applications already in the Offer column are listed in My Offers → Outcomes so you can add their details.
+
+Backups exported from v8 on also carry offers and your offer priorities; restoring adds or updates offers and never deletes any. Backups exported from v7 on also carry saved job match analyses; restoring one adds or updates them and never deletes any. Backups exported from v6 on also carry the question bank; restoring one adds or updates those questions and never deletes any. Backups exported from v3 on also carry the daily goals; restoring an older backup leaves your goals as they are. Restoring a backup from any earlier version converts its jobs the same way as the migration.
 
 If another tab still has the old version open, the upgrade waits and the page says so.
 
@@ -316,6 +353,8 @@ src/
   services/matchAnalyzer.js rule-based matching, scores with explanations, recommendations, limitations
   services/analysisModel.js saved analysis records: create, clean, group by job, compare versions
   hooks/useAnalyses.js      saved analyses backed by IndexedDB, synced across tabs
+  services/offerModel.js    offers: validation, amounts, history, expiry, priorities and preference score, outcomes
+  hooks/useOffers.js        offers and offer priorities backed by IndexedDB, synced across tabs
   hooks/useHashRoute.js     page navigation through the URL hash (#/applications)
   hooks/usePersistentStorage.js  asks the browser to keep the data and reports the answer
   pages/OverviewPage.jsx    Overview dashboard
@@ -327,17 +366,19 @@ src/
   pages/InterviewsPage.jsx  Interview Calendar (list and month view)
   pages/PrepPage.jsx        Interview Preparation question bank
   pages/MatchPage.jsx       Job Match Analyzer: form, result, compare, saved analyses (loaded on demand)
+  pages/OffersPage.jsx      My Offers: offers, comparison, outcomes (loaded on demand)
   pages/SettingsPage.jsx    Settings & Data Backup
   components/
     layout/AppShell.jsx     sidebar on desktop, menu drawer on tablet/phone
     layout/Sidebar.jsx      brand, Add job, grouped navigation, storage status, theme
     ui/                     Button, StatusBadge, OutcomeBadge, Tag, PageHeader, EmptyState, SearchInput, FormField, Segmented
     charts/                 ColumnChart, BarList, Meter, ChartCard (with "View as table")
-    dashboard/              ActivityTracker, KpiGrid, RangeFilter, ActivityFeed, GoalsDialog
+    dashboard/              ActivityTracker, KpiGrid, RangeFilter, ActivityFeed, GoalsDialog, OfferCards
     FollowUpDoneDialog.jsx  completes a follow-up with notes and the next date
     resumes/                upload, edit/rename and preview dialogs; file download
     interviews/             round dialog (details, reschedule, preparation) and question dialog
     match/                  analysis result and resume version comparison table
+    offers/                 offer card, offer form, decision notes, priorities, comparison, outcomes
     JobPanel.jsx            details panel: outcome, interviews, recruiter, follow-ups, timeline
     FiltersPanel.jsx        filters for My Applications
     Column.jsx, JobCard.jsx board column and card

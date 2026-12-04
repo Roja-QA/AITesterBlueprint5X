@@ -15,6 +15,7 @@ import {
 import { resumeLabel } from '../services/resumeModel.js';
 import { INTERVIEW_STATUS_BY_ID, roundTitle } from '../services/interviewModel.js';
 import { formatDay, formatTime } from '../utils.js';
+import { OFFER_STATUS_BY_ID, formatMoney } from '../services/offerModel.js';
 
 const BUCKET_TAG = {
   overdue: { tone: 'danger', label: 'Overdue' },
@@ -290,8 +291,35 @@ function OutcomeChange({ from, to }) {
  * Every change here is saved straight away through `onApply(mutate, message)`,
  * which applies `mutate(latestStoredJob, now)` with one timestamp for the action.
  */
-export default function JobPanel({ job, resumeById = new Map(), onClose, onEdit, onApply, onOpenRound }) {
-  return job ? <Panel key={job.id} job={job} resumeById={resumeById} onClose={onClose} onEdit={onEdit} onApply={onApply} onOpenRound={onOpenRound} /> : null;
+export default function JobPanel({ job, resumeById = new Map(), offer = null, onClose, onEdit, onApply, onOpenRound, onOpenOffers }) {
+  return job ? <Panel key={job.id} job={job} resumeById={resumeById} offer={offer} onClose={onClose} onEdit={onEdit} onApply={onApply} onOpenRound={onOpenRound} onOpenOffers={onOpenOffers} /> : null;
+}
+
+/** The offer linked to this application (Stage 7), managed in My Offers. */
+function OfferSummary({ offer, onOpenOffers }) {
+  if (!offer) {
+    return (
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <p className="flex-1 text-sm text-slate-500 dark:text-slate-400">No offer details recorded for this application.</p>
+        {onOpenOffers && <Button size="sm" onClick={onOpenOffers}>Open My Offers</Button>}
+      </div>
+    );
+  }
+  const s = OFFER_STATUS_BY_ID[offer.status];
+  const pay = [
+    offer.ctc !== null && `Total CTC ${formatMoney(offer.ctc, offer.currency)}`,
+    offer.fixed !== null && `fixed ${formatMoney(offer.fixed, offer.currency)}`,
+    offer.variable !== null && `variable ${formatMoney(offer.variable, offer.currency)}`,
+  ].filter(Boolean).join(' · ');
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="flex flex-wrap items-center gap-2"><Tag tone={s.tone}>Offer {s.label}</Tag><span className="text-xs text-slate-500 dark:text-slate-400">received {formatDay(offer.receivedDate)}{offer.expiryDate ? ` · expires ${formatDay(offer.expiryDate)}` : ''}</span></p>
+        {pay && <p className="mt-1 text-slate-800 tabular-nums dark:text-slate-200">{pay}</p>}
+      </div>
+      {onOpenOffers && <Button size="sm" onClick={onOpenOffers}>Open My Offers</Button>}
+    </div>
+  );
 }
 
 /** Every round of this application, by date (rounds without a date last). */
@@ -334,7 +362,7 @@ function resumeText(job, resumeById) {
   return '';
 }
 
-function Panel({ job, resumeById, onClose, onEdit, onApply, onOpenRound }) {
+function Panel({ job, resumeById, offer, onClose, onEdit, onApply, onOpenRound, onOpenOffers }) {
   const today = todayISO();
   const [openForm, setOpenForm] = useState(null); // { id, mode } for a follow-up, or 'add' / 'event'
   const scheduled = job.followUps.filter((f) => f.status === 'scheduled').sort((a, b) => a.dueDate.localeCompare(b.dueDate));
@@ -382,6 +410,12 @@ function Panel({ job, resumeById, onClose, onEdit, onApply, onOpenRound }) {
         >
           <InterviewRounds job={job} onOpenRound={onOpenRound} />
         </Section>
+
+        {(offer || job.status === 'offer' || job.outcome === 'offer_accepted' || job.outcome === 'offer_declined') && (
+          <Section title="Offer">
+            <OfferSummary offer={offer} onOpenOffers={onOpenOffers} />
+          </Section>
+        )}
 
         <Section title="Recruiter">
           {job.contactName || job.contactEmail || job.contactPhone ? (

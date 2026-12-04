@@ -3,10 +3,11 @@ import { upgradeJobRecord } from './services/jobModel.js';
 import { normalizeResume, resumeLabel } from './services/resumeModel.js';
 import { normalizeQuestion } from './services/questionModel.js';
 import { normalizeAnalysis } from './services/analysisModel.js';
+import { normalizeOffer } from './services/offerModel.js';
 
 // The database keeps its original name so existing data is found after the CareerFlow rename.
 const DB_NAME = 'job-tracker';
-export const DB_VERSION = 7;
+export const DB_VERSION = 8;
 const JOBS = 'jobs';
 const BACKUPS = 'backups';
 const SETTINGS = 'settings';
@@ -14,6 +15,7 @@ const RESUMES = 'resumes';
 const RESUME_FILES = 'resumeFiles';
 const QUESTIONS = 'questions';
 const ANALYSES = 'analyses';
+const OFFERS = 'offers';
 
 export const DB_BLOCKED_EVENT = 'careerflow:db-blocked';
 
@@ -107,6 +109,13 @@ async function migrate(db, oldVersion, tx) {
   if (oldVersion < 7) {
     // v7 (Stage 6): saved Job Match analyses. Nothing else changes.
     db.createObjectStore(ANALYSES, { keyPath: 'id' }).createIndex('jobKey', 'jobKey');
+  }
+
+  if (oldVersion < 8) {
+    // v8 (Stage 7): job offers, linked to applications by `jobId`. Existing
+    // records are not changed; jobs already in the Offer column simply have
+    // no offer details until the user adds them.
+    db.createObjectStore(OFFERS, { keyPath: 'id' }).createIndex('jobId', 'jobId');
   }
 }
 
@@ -354,5 +363,49 @@ export async function putAnalyses(list) {
   const db = await getDb();
   const tx = db.transaction(ANALYSES, 'readwrite');
   await Promise.all(list.map((a) => tx.store.put(a)));
+  await tx.done;
+}
+
+// ---------- Offers (v8) ----------
+export async function getAllOffers() {
+  return (await (await getDb()).getAll(OFFERS)).map(normalizeOffer).filter(Boolean);
+}
+
+export class OfferNotFoundError extends Error {
+  constructor() {
+    super('This offer was deleted in another tab.');
+    this.name = 'OfferNotFoundError';
+  }
+}
+
+export async function putOffer(offer) {
+  await (await getDb()).put(OFFERS, offer);
+  return offer;
+}
+
+/** Read-modify-write against the latest stored record, so another tab's change isn't lost. */
+export async function updateOfferInDb(id, mutate) {
+  const db = await getDb();
+  const tx = db.transaction(OFFERS, 'readwrite');
+  const current = await tx.store.get(id);
+  if (!current) {
+    await tx.done;
+    throw new OfferNotFoundError();
+  }
+  const next = mutate(normalizeOffer(current));
+  await tx.store.put(next);
+  await tx.done;
+  return next;
+}
+
+export async function deleteOfferInDb(id) {
+  return (await getDb()).delete(OFFERS, id);
+}
+
+/** Add or replace several offers (restoring a backup). Others are kept. */
+export async function putOffers(list) {
+  const db = await getDb();
+  const tx = db.transaction(OFFERS, 'readwrite');
+  await Promise.all(list.map((o) => tx.store.put(o)));
   await tx.done;
 }
