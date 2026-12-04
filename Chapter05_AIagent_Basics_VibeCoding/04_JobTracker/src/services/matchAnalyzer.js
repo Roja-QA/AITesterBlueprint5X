@@ -345,6 +345,7 @@ export function validateAnalysisInput(f) {
 
 
 const pct = (x) => Math.round(x * 100);
+const uniqueBy = (list, key) => { const seen = new Set(); return list.filter((x) => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
 export function scoreBand(v) {
   if (v === null || v === undefined) return { label: 'Not scored', tone: 'neutral' };
   if (v >= 75) return { label: 'Strong match', tone: 'success' };
@@ -449,7 +450,8 @@ export function analyzeMatch({ jobDescription, jobTitle = '', company = '', resu
     const VERB = /^(design|develop|build|create|execute|perform|write|maintain|collaborate|work|lead|own|test|automate|review|analy[sz]e|participate|ensure|implement|support|mentor|drive|identify|report|define|contribute|manage|plan|prepare|conduct|investigate|validate|verify|coordinate|monitor|improve|establish|partner|communicate|track|document|deliver|set up|integrate)\b/;
     respSegs = jobSegs.filter((s) => !s.heading && s.section !== 'other' && s.section !== 'preferred' && VERB.test(s.norm));
   }
-  const responsibilities = respSegs.slice(0, 12).map((seg) => {
+  // A posting can repeat a line (or be pasted twice): list each one once.
+  const responsibilities = uniqueBy(respSegs, (seg) => seg.norm).slice(0, 12).map((seg) => {
     const ws = [...new Set(words(seg.norm).filter(contentWord).map(stem))];
     const present = ws.filter((w) => resumeStems.includes(` ${w} `));
     const segSkills = [...skillHits(seg.norm).keys()].map((id) => skills.find((s) => s.id === id)).filter(Boolean);
@@ -463,7 +465,7 @@ export function analyzeMatch({ jobDescription, jobTitle = '', company = '', resu
 
   // Relevant experience: resume lines that mention the job's skills or keywords
   const matchedSkills = skills.filter((s) => s.status === 'matched');
-  const relevant = resumeSegs
+  const relevant = uniqueBy(resumeSegs, (seg) => seg.norm)
     .filter((s) => s.text.length >= 25 && s.text.length <= 400 && !/@|\+?\d[\d\s-]{8,}\d|linkedin\.com|github\.com/.test(s.norm) && !EDU_LINE.test(s.norm))
     .map((seg) => {
       const sk = matchedSkills.filter((s) => SKILL_BY_ID[s.id].aliases.some((a) => countTerm(seg.norm, a)));
@@ -561,7 +563,8 @@ function recommend({ skills, jobExp, resExp, eduJob, eduResume, eduStatus, keywo
   }
   if (eduStatus === 'not_found') gaps.push(`Education: the job mentions a ${eduJob.label.toLowerCase()}${eduJob.equivalent ? ' (or equivalent experience)' : ''}, and no degree was found in your resume. If you have one, list it in an Education section.`);
   if (eduStatus === 'lower') gaps.push(`Education: the job mentions a ${eduJob.label.toLowerCase()}; your resume shows a ${eduResume.label.toLowerCase()}${eduJob.equivalent ? '. The job accepts equivalent experience' : ''}.`);
-  return { highlight: highlight.slice(0, 8), keywords: wording.slice(0, 6), experience, gaps };
+  const once = (list) => [...new Set(list)];
+  return { highlight: once(highlight).slice(0, 8), keywords: once(wording).slice(0, 6), experience: once(experience), gaps: once(gaps) };
 }
 
 export const LIMITATIONS = [
