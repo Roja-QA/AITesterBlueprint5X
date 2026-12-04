@@ -108,7 +108,7 @@ export default function OfferCard({ offer: o, job, jobMissing, priorities, today
                 </button>
               )}
               {jobMissing && <span className="text-xs text-slate-500 dark:text-slate-400">Linked application was deleted</span>}
-              <span className="text-xs text-slate-500 dark:text-slate-400">Received {formatDay(o.receivedDate)}</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">{o.receivedDate ? `Received ${formatDay(o.receivedDate)}` : 'Date received not recorded'}</span>
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-1">

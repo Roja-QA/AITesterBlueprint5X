@@ -314,7 +314,7 @@ function OfferSummary({ offer, onOpenOffers }) {
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1 text-sm">
-        <p className="flex flex-wrap items-center gap-2"><Tag tone={s.tone}>Offer {s.label}</Tag><span className="text-xs text-slate-500 dark:text-slate-400">received {formatDay(offer.receivedDate)}{offer.expiryDate ? ` · expires ${formatDay(offer.expiryDate)}` : ''}</span></p>
+        <p className="flex flex-wrap items-center gap-2"><Tag tone={s.tone}>Offer {s.label}</Tag><span className="text-xs text-slate-500 dark:text-slate-400">{offer.receivedDate ? `received ${formatDay(offer.receivedDate)}` : 'date received not recorded'}{offer.expiryDate ? ` · expires ${formatDay(offer.expiryDate)}` : ''}</span></p>
         {pay && <p className="mt-1 text-slate-800 tabular-nums dark:text-slate-200">{pay}</p>}
       </div>
       {onOpenOffers && <Button size="sm" onClick={onOpenOffers}>Open My Offers</Button>}

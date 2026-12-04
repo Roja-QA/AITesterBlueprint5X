@@ -336,7 +336,9 @@ export function normalizeOffer(raw) {
     location: str(raw.location).slice(0, TEXT_MAX),
     workMode: WORK_MODE_BY_ID[raw.workMode] ? raw.workMode : '',
     noticePeriodDays: notice,
-    receivedDate: isDateString(raw.receivedDate) ? raw.receivedDate : toLocalDate(new Date(createdAt)),
+    // Unknown when neither the date nor a real creation time was kept: shown as not recorded, asked for on the next edit.
+    // (A cleaned record with no creation time stores time 0, which is also unknown.)
+    receivedDate: isDateString(raw.receivedDate) ? raw.receivedDate : isIsoTime(raw.createdAt) && Date.parse(raw.createdAt) > 0 ? toLocalDate(new Date(raw.createdAt)) : '',
     joiningDate: isDateString(raw.joiningDate) ? raw.joiningDate : '',
     expiryDate: isDateString(raw.expiryDate) ? raw.expiryDate : '',
     notes: str(raw.notes).slice(0, LONG_MAX),
