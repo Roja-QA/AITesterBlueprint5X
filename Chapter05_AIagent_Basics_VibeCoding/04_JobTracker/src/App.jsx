@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DB_VERSION } from './db.js';
-import { allFollowUps, completeFollowUp, createJob, moveJob, normalizeImportedJob, todayISO, updateJob } from './services/jobModel.js';
+import { allFollowUps, completeFollowUp, createJob, isOpenJob, moveJob, normalizeImportedJob, todayISO, updateJob } from './services/jobModel.js';
 import { EMPTY_FILTERS } from './services/filters.js';
 import { normalizeGoals } from './services/analytics.js';
 import { resumeUsage } from './services/resumeModel.js';
+import { allRounds, removeRound, roundTitle } from './services/interviewModel.js';
+import { createQuestion, findDuplicateQuestion, normalizeQuestion } from './services/questionModel.js';
 import { useJobs } from './hooks/useJobs.js';
 import { useResumes } from './hooks/useResumes.js';
+import { useQuestions } from './hooks/useQuestions.js';
 import { GOALS_KEY, useGoals } from './hooks/useGoals.js';
 import { useHashRoute } from './hooks/useHashRoute.js';
 import { useToday } from './hooks/useToday.js';
@@ -18,6 +21,9 @@ import WishlistPage from './pages/WishlistPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import FollowUpsPage from './pages/FollowUpsPage.jsx';
 import ResumesPage from './pages/ResumesPage.jsx';
+import InterviewsPage from './pages/InterviewsPage.jsx';
+import PrepPage from './pages/PrepPage.jsx';
+import RoundDialog from './components/interviews/RoundDialog.jsx';
 import JobPanel from './components/JobPanel.jsx';
 import JobFormModal from './components/JobFormModal.jsx';
 import ConfirmDialog from './components/ConfirmDialog.jsx';
@@ -42,11 +48,16 @@ export default function App() {
   const { jobs, status: dbStatus, error: dbError, add, update, remove, replaceAll, reload: reloadJobs } = useJobs(notify);
   const { goals, save: saveGoals } = useGoals(dbStatus === 'ready', notify);
   const library = useResumes(dbStatus === 'ready', notify);
+  const questionBank = useQuestions(dbStatus === 'ready', notify);
+  const [roundTarget, setRoundTarget] = useState(null); // { jobId, roundId|null, tab }
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [followUpTarget, setFollowUpTarget] = useState(null); // { jobId, followUpId? }
   const [panelId, setPanelId] = useState(null);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const panelJob = panelId ? jobs.find((j) => j.id === panelId) ?? null : null;
+  const roundJob = roundTarget ? jobs.find((j) => j.id === roundTarget.jobId) ?? null : null;
+  const roundItem = roundJob && roundTarget.roundId ? (roundJob.interviews || []).find((r) => r.id === roundTarget.roundId) ?? null : null;
+  const roundMissing = Boolean(roundTarget) && (!roundJob || (roundTarget.roundId && !roundItem));
   const followUpJob = followUpTarget ? jobs.find((j) => j.id === followUpTarget.jobId) ?? null : null;
 
   // Re-renders every page when the date changes, so follow-up labels and counts stay current.
@@ -74,7 +85,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e) => {
       const tag = e.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || form.open || confirm || goalsOpen || followUpTarget || panelId) return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || form.open || confirm || goalsOpen || followUpTarget || panelId || roundTarget) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser/OS shortcuts alone
       if (document.querySelector('[role=dialog]')) return; // e.g. the mobile menu is open
       if (e.key === '/' && route === 'applications') { e.preventDefault(); searchRef.current?.focus(); }
@@ -82,12 +93,29 @@ export default function App() {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [form.open, confirm, goalsOpen, followUpTarget, panelId, route, openForm]);
+  }, [form.open, confirm, goalsOpen, followUpTarget, panelId, roundTarget, route, openForm]);
 
   // The panel closes if its job is deleted (here or in another tab).
   useEffect(() => {
     if (panelId && dbStatus === 'ready' && !panelJob) setPanelId(null);
   }, [panelId, panelJob, dbStatus]);
+
+  // The round dialog closes if its job or round is deleted (here or in another tab).
+  useEffect(() => {
+    if (dbStatus === 'ready' && roundMissing) setRoundTarget(null);
+  }, [roundMissing, dbStatus]);
+
+  // Sidebar badge: interviews today, and past rounds still marked Scheduled.
+  const interviewBadge = useMemo(() => {
+    let stale = 0;
+    let due = 0;
+    for (const { bucket } of allRounds(jobs, new Date(), isOpenJob)) {
+      if (bucket === 'needs_update') stale += 1;
+      if (bucket === 'today') due += 1;
+    }
+    const parts = [due && `${due} today`, stale && `${stale} need an update`].filter(Boolean).join(', ');
+    return { count: stale + due, urgent: false, title: parts ? `interviews: ${parts}` : '' };
+  }, [jobs, today]);
 
   // Sidebar badge: follow-ups due today or overdue on open applications.
   const followUpBadge = useMemo(() => {
@@ -164,6 +192,32 @@ export default function App() {
   }, [update, notify]);
 
   const openDetails = useCallback((job) => setPanelId(job.id), []);
+
+  // ----- Interview rounds and question bank -----
+  const askRemoveRound = (job, round) =>
+    setConfirm({
+      title: 'Remove this interview round?',
+      message: `${roundTitle(round)} at ${job.company}, with its notes and reschedule history, will be removed. The application's timeline keeps a record that it was removed.`,
+      confirmLabel: 'Remove round',
+      tone: 'danger',
+      onConfirm: async () => {
+        setConfirm(null);
+        if (await applyTo(job.id, (latest, now) => removeRound(latest, round.id, now), `${roundTitle(round)} removed`)) setRoundTarget(null);
+      },
+    });
+
+  /** Save a question noted on a round into the bank; returns true when it is there. */
+  const addToBank = async (form) => {
+    const dup = findDuplicateQuestion(questionBank.questions, form);
+    if (dup) {
+      notify(`Already in your question bank under ${dup.category}`);
+      return true;
+    }
+    const q = createQuestion(form);
+    const ok = await questionBank.save(q);
+    if (ok) notify(`Added to ${q.category} questions`);
+    return ok;
+  };
   const editFromPanel = (job) => {
     setPanelId(null);
     openEdit(jobs.find((j) => j.id === job.id) ?? job);
@@ -192,7 +246,7 @@ export default function App() {
 
   // ----- Export / Import -----
   const handleExport = () => {
-    const payload = { app: 'careerflow', version: DB_VERSION, exportedAt: new Date().toISOString(), jobs, settings: { [GOALS_KEY]: goals } };
+    const payload = { app: 'careerflow', version: DB_VERSION, exportedAt: new Date().toISOString(), jobs, questions: questionBank.questions, settings: { [GOALS_KEY]: goals } };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = Object.assign(document.createElement('a'), { href: url, download: `careerflow-backup-${todayISO()}.json` });
@@ -207,6 +261,7 @@ export default function App() {
     if (!file) return;
     let records;
     let importedGoals = null;
+    let importedQuestions = [];
     try {
       const parsed = JSON.parse(await file.text());
       records = Array.isArray(parsed) ? parsed : parsed?.jobs;
@@ -214,6 +269,8 @@ export default function App() {
       const fileGoals = parsed?.settings?.[GOALS_KEY];
       if (fileGoals && typeof fileGoals === 'object' && !Array.isArray(fileGoals)) importedGoals = normalizeGoals(fileGoals);
       if (!Array.isArray(records)) throw new Error('No "jobs" array found');
+      // Backups from v6 on also carry the question bank; it is merged, never cleared.
+      if (Array.isArray(parsed?.questions)) importedQuestions = parsed.questions.map(normalizeQuestion).filter(Boolean);
     } catch (err) {
       notify(`Import failed: ${err.message}`, 'error');
       return;
@@ -238,13 +295,14 @@ export default function App() {
       : `This imports ${plural(valid.length, 'job')} from "${file.name}".`;
     setConfirm({
       title: 'Restore from backup?',
-      message: `${action}${importedGoals ? ' Your daily goals are restored from the file too.' : ''}${skipped ? ` ${skipped} record(s) will be skipped.` : ''}${jobs.length ? ' A snapshot of your current data is kept in the database.' : ''}`,
+      message: `${action}${importedGoals ? ' Your daily goals are restored from the file too.' : ''}${importedQuestions.length ? ` ${plural(importedQuestions.length, 'interview question')} will be added to (or updated in) your question bank.` : ''}${skipped ? ` ${skipped} record(s) will be skipped.` : ''}${jobs.length ? ' A snapshot of your current data is kept in the database.' : ''}`,
       confirmLabel: 'Replace data',
       tone: 'primary',
       onConfirm: async () => {
         setConfirm(null);
         if (!(await replaceAll(valid))) return;
         if (importedGoals) await saveGoals(importedGoals);
+        if (importedQuestions.length) await questionBank.upsertMany(importedQuestions);
         notify(`Imported ${plural(valid.length, 'job')}`);
       },
     });
@@ -261,7 +319,7 @@ export default function App() {
       theme={theme}
       onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       storage={storage}
-      badges={{ 'follow-ups': followUpBadge }}
+      badges={{ 'follow-ups': followUpBadge, interviews: interviewBadge }}
     >
       <main className="flex min-h-0 flex-1 flex-col" id="main">
         {dbStatus === 'loading' && <div className="flex flex-1 items-center justify-center text-sm text-slate-500">Loading your jobs…</div>}
@@ -302,6 +360,21 @@ export default function App() {
             onDetails={openDetails}
           />
         )}
+        {dbStatus === 'ready' && route === 'interviews' && (
+          <InterviewsPage jobs={jobs} today={today} onOpenRound={setRoundTarget} onDetails={openDetails} />
+        )}
+        {dbStatus === 'ready' && route === 'prep' && (
+          <PrepPage
+            questions={questionBank.questions}
+            status={questionBank.status}
+            jobs={jobs}
+            onSave={questionBank.save}
+            onRemove={questionBank.remove}
+            requestConfirm={setConfirm}
+            notify={notify}
+            onOpenRound={setRoundTarget}
+          />
+        )}
         {dbStatus === 'ready' && route === 'settings' && (
           <SettingsPage
             theme={theme}
@@ -327,7 +400,14 @@ export default function App() {
         onSave={handleSave}
       />
 
-      <JobPanel job={panelJob} resumeById={resumeById} onClose={() => setPanelId(null)} onEdit={editFromPanel} onApply={(mutate, message) => applyTo(panelId, mutate, message)} />
+      <JobPanel job={panelJob} resumeById={resumeById} onClose={() => setPanelId(null)} onEdit={editFromPanel} onApply={(mutate, message) => applyTo(panelId, mutate, message)} onOpenRound={setRoundTarget} />
+      <RoundDialog
+        target={roundJob && !roundMissing ? { job: roundJob, round: roundItem, tab: roundTarget.tab } : null}
+        onApply={applyTo}
+        onDelete={askRemoveRound}
+        onAddToBank={addToBank}
+        onClose={() => setRoundTarget(null)}
+      />
       <FollowUpDoneDialog job={followUpJob} followUpId={followUpTarget?.followUpId} onConfirm={handleFollowUpDone} onClose={() => setFollowUpTarget(null)} />
       <GoalsDialog open={goalsOpen} goals={goals} onSave={handleSaveGoals} onClose={() => setGoalsOpen(false)} />
 

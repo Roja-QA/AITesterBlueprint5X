@@ -13,6 +13,7 @@ import {
   rescheduleFollowUp, scheduleFollowUp, setOutcome, toLocalDate, todayISO,
 } from '../services/jobModel.js';
 import { resumeLabel } from '../services/resumeModel.js';
+import { INTERVIEW_STATUS_BY_ID, roundTitle } from '../services/interviewModel.js';
 import { formatDay, formatTime } from '../utils.js';
 
 const BUCKET_TAG = {
@@ -289,8 +290,40 @@ function OutcomeChange({ from, to }) {
  * Every change here is saved straight away through `onApply(mutate, message)`,
  * which applies `mutate(latestStoredJob, now)` with one timestamp for the action.
  */
-export default function JobPanel({ job, resumeById = new Map(), onClose, onEdit, onApply }) {
-  return job ? <Panel key={job.id} job={job} resumeById={resumeById} onClose={onClose} onEdit={onEdit} onApply={onApply} /> : null;
+export default function JobPanel({ job, resumeById = new Map(), onClose, onEdit, onApply, onOpenRound }) {
+  return job ? <Panel key={job.id} job={job} resumeById={resumeById} onClose={onClose} onEdit={onEdit} onApply={onApply} onOpenRound={onOpenRound} /> : null;
+}
+
+/** Every round of this application, by date (rounds without a date last). */
+function InterviewRounds({ job, onOpenRound }) {
+  const rounds = [...(job.interviews || [])].sort((a, b) => (a.date ? `${a.date}|${a.time || '99:99'}` : '~').localeCompare(b.date ? `${b.date}|${b.time || '99:99'}` : '~') || a.createdAt.localeCompare(b.createdAt));
+  if (!rounds.length) return <p className="text-sm text-slate-500 dark:text-slate-400">No interview rounds yet.</p>;
+  return (
+    <ol className="divide-y divide-slate-100 dark:divide-slate-800" aria-label="Interview rounds">
+      {rounds.map((r, i) => {
+        const s = INTERVIEW_STATUS_BY_ID[r.status];
+        return (
+          <li key={r.id} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                <span className="font-medium text-slate-900 dark:text-slate-100">{i + 1}. {roundTitle(r)}</span>
+                <Tag tone={s.tone}>{s.label}</Tag>
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {r.date ? `${formatDay(r.date)}${r.time ? `, ${formatTime(r.time)}` : ''}` : 'Date not set'}
+                {r.interviewerName && ` · ${r.interviewerName}`}
+                {r.reschedules.length > 0 && ` · rescheduled ${r.reschedules.length}×`}
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-1.5">
+              <Button size="sm" onClick={() => onOpenRound({ jobId: job.id, roundId: r.id, tab: 'details' })} aria-label={`Update ${roundTitle(r)}`}>Update</Button>
+              <Button size="sm" variant="ghost" onClick={() => onOpenRound({ jobId: job.id, roundId: r.id, tab: 'prep' })} aria-label={`Notes for ${roundTitle(r)}`}>Notes</Button>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 /** The resume sent: the linked library version, or the name typed before the library existed. */
@@ -301,7 +334,7 @@ function resumeText(job, resumeById) {
   return '';
 }
 
-function Panel({ job, resumeById, onClose, onEdit, onApply }) {
+function Panel({ job, resumeById, onClose, onEdit, onApply, onOpenRound }) {
   const today = todayISO();
   const [openForm, setOpenForm] = useState(null); // { id, mode } for a follow-up, or 'add' / 'event'
   const scheduled = job.followUps.filter((f) => f.status === 'scheduled').sort((a, b) => a.dueDate.localeCompare(b.dueDate));
@@ -341,6 +374,13 @@ function Panel({ job, resumeById, onClose, onEdit, onApply }) {
             </div>
           </dl>
           <div className="mt-4"><OutcomeForm key={job.outcome} job={job} onApply={onApply} /></div>
+        </Section>
+
+        <Section
+          title={`Interviews${job.interviews?.length ? ` (${job.interviews.length})` : ''}`}
+          action={<Button size="sm" icon={<PlusIcon width={14} height={14} />} onClick={() => onOpenRound({ jobId: job.id, roundId: null, tab: 'details' })}>Add round</Button>}
+        >
+          <InterviewRounds job={job} onOpenRound={onOpenRound} />
         </Section>
 
         <Section title="Recruiter">

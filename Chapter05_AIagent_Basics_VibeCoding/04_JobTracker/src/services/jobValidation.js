@@ -1,7 +1,7 @@
 /**
  * Form validation and duplicate detection for jobs. Pure functions, no React.
  */
-import { isDateString, isTimeString, todayISO } from './jobModel.js';
+import { isDateString, isTimeString, todayISO } from './core.js';
 
 // Practical email check: something@domain.tld, no spaces.
 const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;

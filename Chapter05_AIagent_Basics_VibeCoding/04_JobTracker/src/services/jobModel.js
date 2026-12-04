@@ -8,7 +8,8 @@
  *   status, outcome: OUTCOMES id,
  *   contactName, contactEmail, contactPhone (the recruiter),
  *   savedAt: 'YYYY-MM-DD', appliedAt: 'YYYY-MM-DD' | '',
- *   interviewDate: 'YYYY-MM-DD' | '', interviewTime: 'HH:MM' | '',
+ *   interviewDate: 'YYYY-MM-DD' | '', interviewTime: 'HH:MM' | '' (v6: a summary of the rounds),
+ *   interviews: interview rounds (v6, see interviewModel.js),
  *   followUps: [{ id, dueDate, notes, status: 'scheduled' | 'done' | 'cancelled',
  *                 createdAt, doneAt, doneNotes, cancelledAt,
  *                 reschedules: [{ from, to, at, notes }], migrated? }],
@@ -32,9 +33,12 @@
  */
 import { JOB_SOURCES, OUTCOME_BY_ID, STATUS_BY_ID } from '../constants.js';
 import { dateOr, describeDay, describeTime, isDateString, isIsoTime, isTimeString, newId, str, toLocalDate, todayISO } from './core.js';
+import { MANUAL_EVENT_TYPES, TIMELINE_TYPES, appendEvents, makeEvent } from './timeline.js';
+import { ROUND_TYPE_BY_ID, addRound, cleanRounds, isInFuture, legacyRounds, syncInterviewFields } from './interviewModel.js';
 
 export { isDateString, isTimeString, newId, toLocalDate, todayISO };
 export { JOB_SOURCES };
+export { MANUAL_EVENT_TYPES, TIMELINE_TYPES };
 
 const validStatus = (s) => (STATUS_BY_ID[s] ? s : 'wishlist');
 const validOutcome = (o) => (OUTCOME_BY_ID[o] ? o : 'in_progress');
@@ -89,59 +93,6 @@ function syncStatusAndOutcome(prev, next) {
 }
 
 // ---------- Timeline ----------
-export const TIMELINE_TYPES = {
-  wishlist_added: 'Job added to Wishlist',
-  applied: 'Application submitted',
-  status_changed: 'Status changed',
-  followup_scheduled: 'Follow-up scheduled',
-  followup_rescheduled: 'Follow-up rescheduled',
-  followup_edited: 'Follow-up notes edited',
-  followup_completed: 'Follow-up completed',
-  followup_cancelled: 'Follow-up cancelled',
-  recruiter_contacted: 'Recruiter contacted',
-  interview_scheduled: 'Interview scheduled',
-  interview_rescheduled: 'Interview rescheduled',
-  interview_cancelled: 'Interview date removed',
-  interview_completed: 'Interview completed',
-  offer_received: 'Offer received',
-  rejected: 'Application rejected',
-  withdrawn: 'Application withdrawn',
-  outcome_changed: 'Outcome changed',
-  note: 'Note',
-};
-
-/** Events the user can add by hand from the job panel. */
-export const MANUAL_EVENT_TYPES = ['recruiter_contacted', 'interview_completed', 'note'];
-
-function makeEvent(type, at, fields = {}) {
-  return {
-    id: newId(),
-    at,
-    type,
-    description: fields.description || TIMELINE_TYPES[type],
-    notes: str(fields.notes).trim(),
-    fromStatus: fields.fromStatus || '',
-    toStatus: fields.toStatus || '',
-    fromOutcome: fields.fromOutcome || '',
-    toOutcome: fields.toOutcome || '',
-    followUpId: fields.followUpId || '',
-    ...(fields.migrated ? { migrated: true } : {}),
-  };
-}
-
-const REPEAT_WINDOW_MS = 5000;
-/** The same event recorded twice within a few seconds (double click, two tabs) is kept once. */
-function isRepeat(a, b) {
-  return a.type === b.type && a.description === b.description && a.notes === b.notes
-    && a.followUpId === b.followUpId && a.toStatus === b.toStatus && a.toOutcome === b.toOutcome
-    && Math.abs(Date.parse(a.at) - Date.parse(b.at)) < REPEAT_WINDOW_MS;
-}
-
-function appendEvents(timeline, events) {
-  const out = [...(timeline || [])];
-  for (const e of events) if (!out.slice(-10).some((old) => isRepeat(old, e))) out.push(e);
-  return out;
-}
 
 const interviewWhen = (date, time) => `${describeDay(date)}${time ? ` at ${describeTime(time)}` : ''}`;
 
@@ -163,18 +114,6 @@ function outcomeType(outcome) {
   if (outcome === 'rejected') return 'rejected';
   if (outcome === 'withdrawn') return 'withdrawn';
   return 'outcome_changed';
-}
-
-/** One event for an interview date being set, moved or removed; null when unchanged. */
-function interviewEvent(prev, next, at) {
-  const before = prev.interviewDate || '';
-  const after = next.interviewDate || '';
-  if (before === after && (prev.interviewTime || '') === (next.interviewTime || '')) return null;
-  if (!after) return makeEvent('interview_cancelled', at, { description: `Interview date removed (was ${interviewWhen(before, prev.interviewTime)})` });
-  if (!before) return makeEvent('interview_scheduled', at, { description: `Interview scheduled for ${interviewWhen(after, next.interviewTime)}` });
-  return makeEvent('interview_rescheduled', at, {
-    description: `Interview moved from ${interviewWhen(before, prev.interviewTime)} to ${interviewWhen(after, next.interviewTime)}`,
-  });
 }
 
 // ---------- Field helpers ----------
@@ -222,12 +161,14 @@ export function createJob(data, now = new Date()) {
     contactName: str(data.contactName).trim(),
     contactEmail: str(data.contactEmail).trim(),
     contactPhone: str(data.contactPhone).trim(),
-    ...interviewFields(data.interviewDate, data.interviewTime),
+    interviewDate: '',
+    interviewTime: '',
     status,
     outcome: status === 'rejected' ? 'rejected' : validOutcome(data.outcome),
     savedAt: isDateString(data.savedAt) ? data.savedAt : toLocalDate(now),
     appliedAt: status === 'wishlist' ? '' : isDateString(data.appliedAt) ? data.appliedAt : toLocalDate(now),
     followUps: [],
+    interviews: [],
     timeline: [],
     statusHistory: [{ status, at }],
     createdAt: at,
@@ -243,26 +184,39 @@ export function createJob(data, now = new Date()) {
   if (job.outcome !== 'in_progress' && job.outcome !== 'rejected') {
     events.push(makeEvent(outcomeType(job.outcome), at, { toOutcome: job.outcome, description: `Outcome set to ${outcomeLabel(job.outcome)}` }));
   }
-  if (job.interviewDate) events.push(interviewEvent({}, job, at));
   job.timeline = appendEvents([], events);
   job = clampSavedAt(job);
   if (isDateString(data.followUpDate)) job = scheduleFollowUp(job, { dueDate: data.followUpDate, notes: data.followUpNotes }, now);
+  // The add form's interview date becomes the first round: Completed if it has passed, else Scheduled.
+  if (isDateString(data.interviewDate)) {
+    const time = isTimeString(data.interviewTime) ? data.interviewTime : '';
+    job = addRound(job, {
+      type: ROUND_TYPE_BY_ID[data.interviewRoundType] ? data.interviewRoundType : 'technical',
+      date: data.interviewDate,
+      time,
+      status: isInFuture(data.interviewDate, time, now) ? 'scheduled' : 'completed',
+    }, now);
+  }
   return job;
 }
 
 /**
  * Apply edits (from the form, a drag or the outcome menu) to an existing job.
- * Follow-ups, the timeline and status history can't be overwritten from here.
+ * Follow-ups, interview rounds, the timeline and status history can't be
+ * overwritten from here; `interviewDate` / `interviewTime` always follow the
+ * rounds (they are changed with the interview functions).
  * Each kind of change adds one timeline event: a status move (with the
- * previous and new status), an outcome change and an interview date change.
- * A status move to Interview that also sets the date is one "Interview
- * scheduled" event. `note` is attached to the first event, or saved as a Note.
+ * previous and new status) and an outcome change.
+ * `note` is attached to the first event, or saved as a Note.
  */
 export function updateJob(rawJob, changes, now = new Date(), { note = '' } = {}) {
-  const job = Array.isArray(rawJob.timeline) ? rawJob : upgradeJobRecord(rawJob, now);
+  const job = Array.isArray(rawJob.timeline) && Array.isArray(rawJob.interviews) ? rawJob : upgradeJobRecord(rawJob, now);
   const at = now.toISOString();
   const next = { ...job, ...changes, updatedAt: at };
   next.followUps = job.followUps || [];
+  next.interviews = job.interviews || [];
+  next.interviewDate = job.interviewDate || '';
+  next.interviewTime = job.interviewTime || '';
   next.timeline = job.timeline || [];
   next.statusHistory = job.statusHistory || [];
   next.createdAt = job.createdAt;
@@ -272,7 +226,6 @@ export function updateJob(rawJob, changes, now = new Date(), { note = '' } = {})
   for (const k of TEXT_FIELDS) next[k] = str(next[k]).trim();
   next.source = canonicalSource(next.source);
   next.appliedVia = canonicalSource(next.appliedVia);
-  Object.assign(next, interviewFields(next.interviewDate, next.interviewTime));
   syncStatusAndOutcome(job, next);
 
   const statusChanged = next.status !== job.status;
@@ -292,12 +245,6 @@ export function updateJob(rawJob, changes, now = new Date(), { note = '' } = {})
       toOutcome: next.outcome,
       description: `Outcome changed from ${outcomeLabel(job.outcome)} to ${outcomeLabel(next.outcome)}`,
     }));
-  }
-  const iv = interviewEvent(job, next, at);
-  if (iv) {
-    const moveToInterview = events[0]?.toStatus === 'interview' && iv.type === 'interview_scheduled';
-    if (moveToInterview) Object.assign(events[0], { type: 'interview_scheduled', description: `${iv.description} · ${events[0].description}` });
-    else events.push(iv);
   }
   const noteText = str(note).trim();
   if (noteText) {
@@ -502,6 +449,7 @@ function cleanTimeline(list) {
           fromOutcome: OUTCOME_BY_ID[e.fromOutcome] ? e.fromOutcome : '',
           toOutcome: OUTCOME_BY_ID[e.toOutcome] ? e.toOutcome : '',
           followUpId: str(e.followUpId),
+          interviewId: str(e.interviewId),
           migrated: e.migrated,
         }),
         id,
@@ -610,6 +558,8 @@ export function upgradeJobRecord(raw, now = new Date()) {
     savedAt,
     appliedAt,
     followUps: Array.isArray(raw.followUps) ? cleanFollowUps(raw.followUps) : legacyFollowUps(raw, updatedAt),
+    // v6: rounds; before that, the single interview date becomes one round.
+    interviews: Array.isArray(raw.interviews) ? cleanRounds(raw.interviews, now) : legacyRounds({ ...raw, ...interviewFields(raw.interviewDate, raw.interviewTime) }, updatedAt, now),
     timeline: [],
     // v1 kept no history: record the current status, flagged as migrated.
     statusHistory: history.length ? history : [{ status, at: updatedAt, migrated: true }],
@@ -617,7 +567,8 @@ export function upgradeJobRecord(raw, now = new Date()) {
     updatedAt,
   };
   job.timeline = Array.isArray(raw.timeline) ? cleanTimeline(raw.timeline) : deriveTimeline(job, createdAt);
-  return clampSavedAt(job);
+  // The rounds are the source of truth; the summary fields follow them.
+  return clampSavedAt(syncInterviewFields(job));
 }
 
 /** Validate + upgrade an imported record; null if it lacks company or role. */

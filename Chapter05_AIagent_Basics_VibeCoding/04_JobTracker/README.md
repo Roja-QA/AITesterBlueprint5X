@@ -31,7 +31,9 @@ The sidebar groups pages under **My job search**, **My career tools** and **Sett
 | Follow-up Reminders | Overdue, due today, upcoming and completed follow-ups across all jobs (`#/follow-ups`) |
 | Settings & Data Backup | Theme, export/restore, storage status, shortcuts (`#/settings`) |
 | My Resumes | Resume library: upload, preview, versions, analytics (`#/resumes`) |
-| Interview Calendar, Job Match Analyzer, Interview Preparation, My Offers | Shown greyed out with a **Soon** label until their stage is built |
+| Interview Calendar | Every interview round as a list or a month calendar (`#/interviews`) |
+| Interview Preparation | Personal question bank by category (`#/prep`) |
+| Job Match Analyzer, My Offers | Shown greyed out with a **Soon** label until their stage is built |
 
 Old `#/board` links still open My Applications.
 
@@ -88,6 +90,17 @@ Resume files and their details are stored in this browser's IndexedDB. **They ar
 - **Resume analytics:** for each version, the number of applications, interviews and offers, and the interview rate; each resume shows totals across its versions. A linked Wishlist job counts as a *saved job*, not an application. Interviews and offers follow the dashboard rules (the job reached Interview or Offer; an accepted or declined offer also counts as an offer). Resume names typed on applications without a link are listed separately, so older data is not lost from view.
 - Resume files are **not** included in the JSON backup. Keep your own copies of them.
 
+### Interview tracker (Stage 5)
+
+- **Rounds:** an application can have any number of interview rounds: HR, Technical, Managerial, Client, or a Custom round with your own name (e.g. "Automation coding"). Each round has a date, time, mode (Online, Phone, In Person), meeting link, interviewer name and contact (email or phone), status and notes. Every round belongs to one application and is stored inside its job record.
+- **Statuses:** Not Scheduled (no date yet), Scheduled, Rescheduled, Completed, Passed, Failed. Choosing a date makes a round Scheduled; clearing it makes it Not Scheduled.
+- **Checks:** the date is required except for Not Scheduled, can't be before the date you applied, and a round can't be Completed, Passed or Failed before it happens. The meeting link must be a full http(s) link; the contact must be an email or a 7–15 digit phone number.
+- **Rescheduling keeps history:** changing the date of a dated round records the old date and time, the new one, when it happened and an optional reason, and sets the status to Rescheduled. Every status change is kept in the round's history and added to the job's timeline. Removing a round asks first and leaves a "round removed" event on the timeline.
+- **Preparation & feedback** for each round: questions asked with your answers, topics to improve, interviewer feedback, personal notes. *Add to question bank* copies a question and answer into Interview Preparation.
+- **Interview Calendar page:** a list with *Needs an update* (date passed, still Scheduled), *Today*, *Upcoming*, *Not scheduled yet*, *Completed*, and rounds on closed applications; or a month calendar (weeks start on Monday) where you pick a day to see its rounds. Search by company, role, round or interviewer; *Join* opens the meeting link. The sidebar badge counts interviews today and rounds that need an update.
+- **Where else rounds appear:** the job's details panel has an *Interviews* section (add, update, notes); the add-job form can create the first round (choose its type); the edit form lists the rounds but doesn't change them; a card in the Interview column shows the next round, e.g. "HR Round 10 Dec · 2:30 PM". The job's `interviewDate`/`interviewTime` now follow the rounds (the earliest Scheduled/Rescheduled round, otherwise the latest dated one), so the dashboard keeps working as before.
+- **Question bank (Interview Preparation):** categories Manual Testing, Selenium, Playwright, API Testing, Java, JavaScript / TypeScript, SQL, AI Testing, plus your own. Each question has an answer, tags and a confidence level (To practise, Practising, Confident). Search questions, answers and tags; filter by category and confidence; sort by recent, to practise first, category or A–Z. The same question twice in one category is refused. *Topics to improve* from your rounds are listed at the top.
+
 ### Overview dashboard
 
 Everything is worked out from the jobs stored in IndexedDB; nothing is hard-coded.
@@ -101,7 +114,7 @@ Everything is worked out from the jobs stored in IndexedDB; nothing is hard-code
 - **Recent activity** from the job timelines; click a company to open its details panel. Events converted from older records whose real time is unknown are left out.
 - **Applications by source** can be grouped by *Found on* or *Applied through*.
 - **Follow-up done:** a *Done* button next to a card's follow-up completes that follow-up, with optional notes and the next date.
-- **Interview date and time** on the form (shown for Interview, Offer and Rejected). The card shows "Interview 10 Dec · 2:30 PM".
+- **Interviews** are counted per job from its derived interview date (see Stage 5), not per round.
 
 How the numbers are counted:
 
@@ -125,7 +138,7 @@ How the numbers are counted:
 
 ## Data
 
-IndexedDB database `job-tracker` (the name is kept from the original app so existing data is found). Current version: **5**.
+IndexedDB database `job-tracker` (the name is kept from the original app so existing data is found). Current version: **6**.
 
 | Store     | Key  | Contents |
 |-----------|------|----------|
@@ -134,6 +147,35 @@ IndexedDB database `job-tracker` (the name is kept from the original app so exis
 | `settings` | `key` | User settings kept with the data: `dailyGoals` (v3) |
 | `resumes` | `id` | One record per resume version (index on `familyId`) (v5) |
 | `resumeFiles` | `id` | The file bytes of each version, under the same `id`: `{ id, data: ArrayBuffer, type, name }` (v5) |
+| `questions` | `id` | The interview question bank (index on `category`) (v6) |
+
+### Question record
+
+| Field | Type |
+|-------|------|
+| id | UUID |
+| category | one of the 8 categories, or your own |
+| question, answer | string |
+| tags | string[] |
+| confidence | `new` \| `practising` \| `confident` |
+| source | where it was asked, e.g. "Acme – HR Round", or empty |
+| createdAt, updatedAt | ISO timestamps |
+
+### Interview round (inside a job's `interviews`)
+
+| Field | Type |
+|-------|------|
+| id | UUID |
+| type | `hr` \| `technical` \| `managerial` \| `client` \| `custom` |
+| name | round name (required for custom) |
+| date, time | `YYYY-MM-DD` and `HH:MM`, or empty |
+| mode | `online` \| `phone` \| `in_person`, or empty |
+| meetingUrl, interviewerName, interviewerContact, notes | string |
+| status | `not_scheduled` \| `scheduled` \| `rescheduled` \| `completed` \| `passed` \| `failed` |
+| prep | `{ questions: [{ id, question, answer }], topics, feedback, personalNotes }` |
+| reschedules | `[{ fromDate, fromTime, toDate, toTime, at, reason }]` |
+| history | `[{ status, at, migrated? }]` |
+| createdAt, updatedAt, migrated? | ISO timestamps; `migrated` on rounds made from an older interview date |
 
 ### Resume record
 
@@ -168,16 +210,17 @@ IndexedDB database `job-tracker` (the name is kept from the original app so exis
 | notes          | string |
 | contactName, contactEmail, contactPhone | the recruiter; email and phone format checked |
 | followUps      | `[{ id, dueDate, notes, status: scheduled \| done \| cancelled, createdAt, doneAt, doneNotes, cancelledAt, reschedules: [{ from, to, at, notes }] }]` |
-| timeline       | `[{ id, at, type, description, notes, fromStatus, toStatus, fromOutcome, toOutcome, followUpId, migrated? }]`, oldest first |
+| timeline       | `[{ id, at, type, description, notes, fromStatus, toStatus, fromOutcome, toOutcome, followUpId, interviewId, migrated? }]`, oldest first |
 | outcome        | `in_progress` \| `no_response` \| `offer_accepted` \| `offer_declined` \| `rejected` \| `withdrawn` |
-| interviewDate, interviewTime | `YYYY-MM-DD` and `HH:MM`, or empty |
+| interviews     | interview rounds (v6), see above |
+| interviewDate, interviewTime | `YYYY-MM-DD` and `HH:MM`, or empty; worked out from `interviews` |
 | status         | `wishlist` \| `applied` \| `followup` \| `interview` \| `offer` \| `rejected` |
 | savedAt        | `YYYY-MM-DD` |
 | appliedAt      | `YYYY-MM-DD`, or empty while in Wishlist |
 | statusHistory  | `[{ status, at, migrated? }]` |
 | createdAt, updatedAt | ISO timestamps |
 
-All timestamps (`at`, `createdAt`, `doneAt`…) are ISO times; all calendar dates are your local `YYYY-MM-DD`. Follow-ups and timeline events live inside their job, so they are saved, exported and deleted together with it; a follow-up event's `followUpId` points at a follow-up of the same job.
+All timestamps (`at`, `createdAt`, `doneAt`…) are ISO times; all calendar dates are your local `YYYY-MM-DD`. Follow-ups and timeline events live inside their job, so they are saved, exported and deleted together with it; a follow-up event's `followUpId` points at a follow-up of the same job, and an interview event's `interviewId` at one of its rounds.
 
 ### Migrations
 
@@ -191,7 +234,9 @@ Migrations live in `src/db.js` and run once, in order, when the app opens an old
 
 - **v4 → v5 (Stage 4):** adds the `resumes` and `resumeFiles` stores. Job records are not changed: the typed `resume` names stay as they are, and `resumeId` reads as empty until you pick a library version for a job.
 
-Backups exported from v3 on also carry the daily goals; restoring an older backup leaves your goals as they are. Restoring a backup from any earlier version converts its jobs the same way as the migration.
+- **v5 → v6 (Stage 5):** adds the `questions` store, saves a snapshot of all jobs in `backups` (`pre-v6-…`), then gives each job an `interviews` list. A job's single interview date becomes one round named "Interview", marked `migrated`: Completed if the date has passed, otherwise Scheduled. Jobs without an interview date get an empty list. Nothing else changes.
+
+Backups exported from v6 on also carry the question bank; restoring one adds or updates those questions and never deletes any. Backups exported from v3 on also carry the daily goals; restoring an older backup leaves your goals as they are. Restoring a backup from any earlier version converts its jobs the same way as the migration.
 
 If another tab still has the old version open, the upgrade waits and the page says so.
 
@@ -215,6 +260,10 @@ src/
   hooks/useResumes.js       resume library backed by IndexedDB, synced across tabs
   services/resumeFiles.js   file type/size/content checks, DOCX text for previews
   services/resumeModel.js   resume records, versions, search/filter/sort, usage analytics, suggestions
+  services/timeline.js      timeline event types and helpers (no duplicate events)
+  services/interviewModel.js interview rounds: validation, add/update/reschedule/remove, upgrade, calendar lists
+  services/questionModel.js question bank: validation, duplicates, search/filter/sort
+  hooks/useQuestions.js     question bank backed by IndexedDB, synced across tabs
   hooks/useHashRoute.js     page navigation through the URL hash (#/applications)
   hooks/usePersistentStorage.js  asks the browser to keep the data and reports the answer
   pages/OverviewPage.jsx    Overview dashboard
@@ -223,6 +272,8 @@ src/
   pages/WishlistPage.jsx    Saved Jobs list
   pages/FollowUpsPage.jsx   Follow-up Reminders
   pages/ResumesPage.jsx     My Resumes library and resume analytics
+  pages/InterviewsPage.jsx  Interview Calendar (list and month view)
+  pages/PrepPage.jsx        Interview Preparation question bank
   pages/SettingsPage.jsx    Settings & Data Backup
   components/
     layout/AppShell.jsx     sidebar on desktop, menu drawer on tablet/phone
@@ -232,7 +283,8 @@ src/
     dashboard/              ActivityTracker, KpiGrid, RangeFilter, ActivityFeed, GoalsDialog
     FollowUpDoneDialog.jsx  completes a follow-up with notes and the next date
     resumes/                upload, edit/rename and preview dialogs; file download
-    JobPanel.jsx            details panel: outcome, recruiter, follow-ups, timeline
+    interviews/             round dialog (details, reschedule, preparation) and question dialog
+    JobPanel.jsx            details panel: outcome, interviews, recruiter, follow-ups, timeline
     FiltersPanel.jsx        filters for My Applications
     Column.jsx, JobCard.jsx board column and card
     PostingLink.jsx         link to the original posting (LinkedIn or other site)

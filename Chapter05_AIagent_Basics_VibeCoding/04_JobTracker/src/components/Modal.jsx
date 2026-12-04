@@ -34,6 +34,9 @@ export default function Modal({ open, onClose, labelledBy, children, size = 'max
     }
 
     const onKey = (e) => {
+      // With a dialog open on top of another (e.g. a round over the job panel), only the top one reacts.
+      const open = document.querySelectorAll('[role=dialog][aria-modal=true]');
+      if (open.length && open[open.length - 1] !== dialogRef.current) return;
       if (e.key === 'Escape') {
         onCloseRef.current();
         return;

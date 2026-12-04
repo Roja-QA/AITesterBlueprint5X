@@ -8,6 +8,7 @@ import { JOB_SOURCES, OUTCOMES, STATUSES } from '../constants.js';
 import { nextFollowUp, sourceOption, todayISO } from '../services/jobModel.js';
 import { findDuplicates, findSameCompany, validateJobForm } from '../services/jobValidation.js';
 import { resumeLabel, suggestResumes } from '../services/resumeModel.js';
+import { ROUND_TYPES, nextRound, roundTitle } from '../services/interviewModel.js';
 import { formatDay, formatTime } from '../utils.js';
 
 /** Statuses where an interview date is relevant. */
@@ -19,7 +20,7 @@ export const FORM_FIELDS = [
   'contactName', 'contactEmail', 'contactPhone', 'jobDescription', 'notes',
 ];
 /** Only when adding: the first follow-up. Later ones are managed in the job's details. */
-const ADD_FIELDS = ['followUpDate', 'followUpNotes'];
+const ADD_FIELDS = ['followUpDate', 'followUpNotes', 'interviewRoundType'];
 /** Fields whose change makes a job look like a different posting. */
 const IDENTITY_FIELDS = ['company', 'role', 'linkedinUrl'];
 
@@ -32,7 +33,7 @@ function initialForm(job, status = 'wishlist') {
     return f;
   }
   const f = Object.fromEntries([...FORM_FIELDS, ...ADD_FIELDS].map((k) => [k, '']));
-  return { ...f, status, outcome: status === 'rejected' ? 'rejected' : 'in_progress', savedAt: today, appliedAt: status === 'wishlist' ? '' : today };
+  return { ...f, status, outcome: status === 'rejected' ? 'rejected' : 'in_progress', savedAt: today, appliedAt: status === 'wishlist' ? '' : today, interviewRoundType: 'technical' };
 }
 
 /** The column a job returns to when its Rejected outcome is undone in the form. */
@@ -167,10 +168,26 @@ function JobForm({ job, initialStatus, jobs, resumeOptions, resumes = [], onClos
   const fields = isEdit ? FORM_FIELDS : [...FORM_FIELDS, ...ADD_FIELDS];
   const dirty = fields.some((k) => form[k] !== initial[k]);
   const statusOrOutcomeChanged = isEdit && (form.status !== initial.status || form.outcome !== initial.outcome);
+  const rounds = job?.interviews || [];
+  const upcomingRound = job ? nextRound(job) : null;
+  const firstRoundDate = rounds.map((r) => r.date).filter(Boolean).sort()[0] || '';
+  /**
+   * When editing, interview dates belong to the rounds (managed elsewhere), so
+   * the form's own interview fields aren't checked; instead the date applied
+   * can't move after the first round.
+   */
+  const validate = (f) => {
+    if (!isEdit) return validateJobForm(f);
+    const errs = validateJobForm({ ...f, interviewDate: '', interviewTime: '' });
+    if (!errs.appliedAt && f.status !== 'wishlist' && firstRoundDate && f.appliedAt > firstRoundDate) {
+      errs.appliedAt = `Date applied can’t be after the first interview round (${formatDay(firstRoundDate)}).`;
+    }
+    return errs;
+  };
   // Errors appear after the first save attempt, then update as you type.
-  const errors = submitted ? validateJobForm(form) : {};
+  const errors = submitted ? validate(form) : {};
   const today = todayISO();
-  const showInterview = INTERVIEW_STATUSES.has(form.status) || Boolean(form.interviewDate || form.interviewTime);
+  const showInterview = !isEdit && (INTERVIEW_STATUSES.has(form.status) || Boolean(form.interviewDate || form.interviewTime));
   const followUps = job?.followUps || [];
   const next = job ? nextFollowUp(job) : null;
   const scheduledCount = followUps.filter((f) => f.status === 'scheduled').length;
@@ -211,7 +228,7 @@ function JobForm({ job, initialStatus, jobs, resumeOptions, resumes = [], onClos
 
   const save = (skipDuplicateCheck = false) => {
     setSubmitted(true);
-    const errs = validateJobForm(form);
+    const errs = validate(form);
     if (Object.keys(errs).length) {
       document.getElementById(`job-${Object.keys(errs)[0]}`)?.focus();
       return;
@@ -323,9 +340,24 @@ function JobForm({ job, initialStatus, jobs, resumeOptions, resumes = [], onClos
                 </FormField>
               </>
             )}
+            {isEdit && (
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 sm:col-span-2 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-300">
+                <span className="font-medium">Interviews: </span>
+                {rounds.length
+                  ? `${rounds.length} round${rounds.length === 1 ? '' : 's'}${upcomingRound ? ` (next: ${roundTitle(upcomingRound)}, ${formatDay(upcomingRound.date)}${upcomingRound.time ? ` ${formatTime(upcomingRound.time)}` : ''})` : ''}.`
+                  : 'none yet.'}
+                {' '}Add, reschedule or update rounds from the job's Details panel or the Interview Calendar.
+              </div>
+            )}
             {showInterview && (
               <>
-                <FormField label="Interview date" htmlFor="job-interviewDate" error={errors.interviewDate} hint="Upcoming or past. Counts as attended once the date (and time) has passed.">
+                <FormField label="First interview round" htmlFor="job-interviewRoundType" hint="Add more rounds later from the job's details.">
+                  <select {...field('interviewRoundType')} className={inputClass()}>
+                    {ROUND_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                  </select>
+                </FormField>
+                <div className="hidden sm:block" />
+                <FormField label="Interview date" htmlFor="job-interviewDate" error={errors.interviewDate} hint="Upcoming or past. A past date is saved as Completed.">
                   <input {...field('interviewDate')} type="date" className={inputClass(errors.interviewDate)} />
                 </FormField>
                 <FormField label="Interview time" htmlFor="job-interviewTime" error={errors.interviewTime} hint={form.interviewTime && !errors.interviewTime ? formatTime(form.interviewTime) : 'Your local time.'}>

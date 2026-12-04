@@ -1,4 +1,5 @@
 import { isOpenJob, nextFollowUp, primaryDate, todayISO } from './services/jobModel.js';
+import { nextRound, roundTitle } from './services/interviewModel.js';
 
 export function daysSince(dateStr) {
   if (!dateStr) return null;
@@ -77,11 +78,14 @@ export function interviewInfo(job, now = new Date()) {
   if (job.status !== 'interview' || !job.interviewDate) return null;
   const today = todayISO();
   const time = job.interviewTime ? ` · ${formatTime(job.interviewTime)}` : '';
-  if (job.interviewDate > today) return { label: `Interview ${formatDay(job.interviewDate)}${time}`, tone: 'accent' };
+  // Name the round when the date belongs to a scheduled round ("HR Round 10 Dec").
+  const round = nextRound(job);
+  const name = round && round.date === job.interviewDate ? roundTitle(round) : 'Interview';
+  if (job.interviewDate > today) return { label: `${name} ${formatDay(job.interviewDate)}${time}`, tone: 'accent' };
   if (job.interviewDate === today) {
     const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const over = !job.interviewTime || job.interviewTime <= hhmm;
-    return { label: `Interview today${time}`, tone: over ? 'neutral' : 'warning' };
+    return { label: `${name} today${time}`, tone: over ? 'neutral' : 'warning' };
   }
   return { label: `Interviewed ${formatDay(job.interviewDate)}`, tone: 'neutral' };
 }

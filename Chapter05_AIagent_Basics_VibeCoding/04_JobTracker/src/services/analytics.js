@@ -309,6 +309,11 @@ const ACTIVITY_ICON = {
   interview_rescheduled: 'interview',
   interview_cancelled: 'interview',
   interview_completed: 'interview',
+  interview_round_added: 'interview',
+  interview_passed: 'interview',
+  interview_failed: 'interview',
+  interview_status_changed: 'interview',
+  interview_round_removed: 'interview',
   offer_received: 'offer',
   rejected: 'rejected',
 };

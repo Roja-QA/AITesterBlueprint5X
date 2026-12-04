@@ -1,15 +1,17 @@
 import { openDB } from 'idb';
 import { upgradeJobRecord } from './services/jobModel.js';
 import { normalizeResume, resumeLabel } from './services/resumeModel.js';
+import { normalizeQuestion } from './services/questionModel.js';
 
 // The database keeps its original name so existing data is found after the CareerFlow rename.
 const DB_NAME = 'job-tracker';
-export const DB_VERSION = 5;
+export const DB_VERSION = 6;
 const JOBS = 'jobs';
 const BACKUPS = 'backups';
 const SETTINGS = 'settings';
 const RESUMES = 'resumes';
 const RESUME_FILES = 'resumeFiles';
+const QUESTIONS = 'questions';
 
 export const DB_BLOCKED_EVENT = 'careerflow:db-blocked';
 
@@ -75,6 +77,29 @@ async function migrate(db, oldVersion, tx) {
     const resumes = db.createObjectStore(RESUMES, { keyPath: 'id' });
     resumes.createIndex('familyId', 'familyId');
     db.createObjectStore(RESUME_FILES, { keyPath: 'id' });
+  }
+
+  if (oldVersion < 6) {
+    // v6 (Stage 5): the personal question bank.
+    db.createObjectStore(QUESTIONS, { keyPath: 'id' }).createIndex('category', 'category');
+  }
+
+  if (oldVersion >= 4 && oldVersion < 6) {
+    // v6: interview rounds. Each job's single interview date becomes its first
+    // round. Snapshot the v4/v5 records first. (Databases older than v4 were
+    // converted to the current shape, rounds included, by the steps above.)
+    const jobs = tx.objectStore(JOBS);
+    const existing = await jobs.getAll();
+    if (existing.length) {
+      await tx.objectStore(BACKUPS).put({
+        id: `pre-v6-${Date.now()}`,
+        fromVersion: oldVersion,
+        createdAt: new Date().toISOString(),
+        reason: 'Automatic snapshot before the Stage 5 (interview rounds) upgrade',
+        jobs: existing,
+      });
+    }
+    for (const job of existing) await jobs.put(upgradeJobRecord(job));
   }
 }
 
@@ -276,4 +301,26 @@ export async function deleteResumesInDb(ids, now = new Date()) {
 export async function resumeStorageBytes() {
   const files = await (await getDb()).getAll(RESUME_FILES);
   return files.reduce((n, f) => n + (f.data?.byteLength ?? 0), 0);
+}
+
+// ---------- Question bank (v6) ----------
+export async function getAllQuestions() {
+  return (await (await getDb()).getAll(QUESTIONS)).map(normalizeQuestion).filter(Boolean);
+}
+
+export async function putQuestion(question) {
+  await (await getDb()).put(QUESTIONS, question);
+  return question;
+}
+
+export async function deleteQuestionInDb(id) {
+  return (await getDb()).delete(QUESTIONS, id);
+}
+
+/** Add or replace several questions at once (restoring a backup). Questions not in the list are kept. */
+export async function putQuestions(list) {
+  const db = await getDb();
+  const tx = db.transaction(QUESTIONS, 'readwrite');
+  await Promise.all(list.map((q) => tx.store.put(q)));
+  await tx.done;
 }

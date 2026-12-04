@@ -11,7 +11,7 @@ export const NAV_GROUPS = [
       { id: 'overview', label: 'Overview', icon: OverviewIcon, ready: true },
       { id: 'applications', label: 'My Applications', icon: BoardIcon, ready: true },
       { id: 'wishlist', label: 'Saved Jobs / Wishlist', icon: BookmarkIcon, ready: true },
-      { id: 'interviews', label: 'Interview Calendar', icon: CalendarIcon, ready: false, stage: 'Interviews' },
+      { id: 'interviews', label: 'Interview Calendar', icon: CalendarIcon, ready: true },
       { id: 'follow-ups', label: 'Follow-up Reminders', icon: BellIcon, ready: true },
     ],
   },
@@ -20,7 +20,7 @@ export const NAV_GROUPS = [
     items: [
       { id: 'resumes', label: 'My Resumes', icon: FileIcon, ready: true },
       { id: 'match', label: 'Job Match Analyzer', icon: TargetIcon, ready: false, stage: 'Job match' },
-      { id: 'prep', label: 'Interview Preparation', icon: BookIcon, ready: false, stage: 'Interviews' },
+      { id: 'prep', label: 'Interview Preparation', icon: BookIcon, ready: true },
       { id: 'offers', label: 'My Offers', icon: AwardIcon, ready: false, stage: 'Offers' },
     ],
   },
