@@ -4,7 +4,7 @@
 
 A local-first job-search tracker for one job seeker. Everything is stored in the browser's **IndexedDB**: no backend, no login, no API calls.
 
-> CareerFlow is being built in stages from the original Job Tracker (see `Prompts/`). Done so far: data foundation, bug fixes, the UI/branding/navigation stage, the dashboard (Stage 2), follow-ups and timeline (Stage 3) and the resume library (Stage 4).
+> CareerFlow is being built in stages from the original Job Tracker (see `Prompts/`). Done so far: data foundation, bug fixes, the UI/branding/navigation stage, the dashboard (Stage 2), follow-ups and timeline (Stage 3), the resume library (Stage 4), interview rounds and the question bank (Stage 5), the Job Match Analyzer (Stage 6) and My Offers (Stage 7).
 
 ## Run it
 

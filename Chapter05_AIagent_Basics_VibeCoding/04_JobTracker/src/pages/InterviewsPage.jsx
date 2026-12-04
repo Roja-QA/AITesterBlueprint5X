@@ -12,6 +12,7 @@ import {
   INTERVIEW_STATUS_BY_ID, MODE_BY_ID, allRounds, monthGrid, roundPosition, roundTitle,
 } from '../services/interviewModel.js';
 import { isOpenJob, toLocalDate } from '../services/jobModel.js';
+import { isValidUrl } from '../services/jobValidation.js';
 import { formatDay, formatTime } from '../utils.js';
 
 const SECTIONS = [
@@ -57,7 +58,8 @@ function RoundRow({ item, onOpen, onDetails }) {
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap gap-1.5">
-        {open && r.meetingUrl && (
+        {/* Only http(s) links: a restored backup could hold any text here. */}
+        {open && isValidUrl(r.meetingUrl) && (
           <a href={r.meetingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-300 dark:hover:bg-brand-500/15">
             <ExternalLinkIcon width={14} height={14} /> Join
           </a>
