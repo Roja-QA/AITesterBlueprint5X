@@ -1,12 +1,15 @@
 import { openDB } from 'idb';
 import { upgradeJobRecord } from './services/jobModel.js';
+import { normalizeResume, resumeLabel } from './services/resumeModel.js';
 
 // The database keeps its original name so existing data is found after the CareerFlow rename.
 const DB_NAME = 'job-tracker';
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 const JOBS = 'jobs';
 const BACKUPS = 'backups';
 const SETTINGS = 'settings';
+const RESUMES = 'resumes';
+const RESUME_FILES = 'resumeFiles';
 
 export const DB_BLOCKED_EVENT = 'careerflow:db-blocked';
 
@@ -63,6 +66,15 @@ async function migrate(db, oldVersion, tx) {
       });
     }
     for (const job of existing) await jobs.put(upgradeJobRecord(job));
+  }
+
+  if (oldVersion < 5) {
+    // v5 (Stage 4): the resume library. Metadata and file bytes are kept in
+    // separate stores so listing resumes never loads the files. Job records
+    // are not changed: the new optional `resumeId` reads as empty on them.
+    const resumes = db.createObjectStore(RESUMES, { keyPath: 'id' });
+    resumes.createIndex('familyId', 'familyId');
+    db.createObjectStore(RESUME_FILES, { keyPath: 'id' });
   }
 }
 
@@ -161,4 +173,107 @@ export async function getSetting(key, fallback = null) {
 export async function putSetting(key, value) {
   await (await getDb()).put(SETTINGS, { key, value, updatedAt: new Date().toISOString() });
   return value;
+}
+
+// ---------- Resume library (v5) ----------
+export class ResumeNotFoundError extends Error {
+  constructor() {
+    super('This resume was deleted in another tab.');
+    this.name = 'ResumeNotFoundError';
+  }
+}
+
+export async function getAllResumes() {
+  return (await (await getDb()).getAll(RESUMES)).map(normalizeResume).filter(Boolean);
+}
+
+/** The stored file: { id, data: ArrayBuffer, type, name }, or undefined if missing. */
+export async function getResumeFile(id) {
+  return (await getDb()).get(RESUME_FILES, id);
+}
+
+/** Save a new version and its file together: both are stored, or neither. */
+export async function addResumeToDb(resume, { data, type }) {
+  const db = await getDb();
+  const tx = db.transaction([RESUMES, RESUME_FILES], 'readwrite');
+  await tx.objectStore(RESUME_FILES).put({ id: resume.id, data, type, name: resume.fileName });
+  await tx.objectStore(RESUMES).put(resume);
+  await tx.done;
+  return resume;
+}
+
+/** Read-modify-write one version's details against the latest stored record. */
+export async function updateResumeInDb(id, mutate) {
+  const db = await getDb();
+  const tx = db.transaction(RESUMES, 'readwrite');
+  const current = await tx.store.get(id);
+  if (!current) {
+    await tx.done;
+    throw new ResumeNotFoundError();
+  }
+  const next = mutate(normalizeResume(current));
+  await tx.store.put(next);
+  await tx.done;
+  return next;
+}
+
+/**
+ * Rename every version of a resume, and update the resume name shown on the
+ * jobs linked to those versions, in one transaction.
+ * Resolves to the number of jobs updated.
+ */
+export async function renameResumeFamilyInDb(familyId, name, now = new Date()) {
+  const db = await getDb();
+  const tx = db.transaction([RESUMES, JOBS], 'readwrite');
+  const at = now.toISOString();
+  const versions = await tx.objectStore(RESUMES).index('familyId').getAll(familyId);
+  if (!versions.length) {
+    await tx.done;
+    throw new ResumeNotFoundError();
+  }
+  const labels = new Map();
+  for (const v of versions) {
+    const next = { ...normalizeResume(v), name, updatedAt: at };
+    labels.set(next.id, resumeLabel(next));
+    await tx.objectStore(RESUMES).put(next);
+  }
+  let jobsChanged = 0;
+  for (const job of await tx.objectStore(JOBS).getAll()) {
+    const label = labels.get(job.resumeId);
+    if (!label || job.resume === label) continue;
+    await tx.objectStore(JOBS).put({ ...job, resume: label, updatedAt: at });
+    jobsChanged += 1;
+  }
+  await tx.done;
+  return jobsChanged;
+}
+
+/**
+ * Delete resume versions and their files. Jobs linked to them are unlinked
+ * (`resumeId` cleared) but keep the resume name in `resume`, so their history
+ * still says which resume was sent. Resolves to the number of jobs unlinked.
+ */
+export async function deleteResumesInDb(ids, now = new Date()) {
+  const db = await getDb();
+  const tx = db.transaction([RESUMES, RESUME_FILES, JOBS], 'readwrite');
+  const set = new Set(ids);
+  const at = now.toISOString();
+  for (const id of ids) {
+    await tx.objectStore(RESUMES).delete(id);
+    await tx.objectStore(RESUME_FILES).delete(id);
+  }
+  let jobsChanged = 0;
+  for (const job of await tx.objectStore(JOBS).getAll()) {
+    if (!set.has(job.resumeId)) continue;
+    await tx.objectStore(JOBS).put({ ...job, resumeId: '', updatedAt: at });
+    jobsChanged += 1;
+  }
+  await tx.done;
+  return jobsChanged;
+}
+
+/** Bytes used by stored resume files (for Settings). */
+export async function resumeStorageBytes() {
+  const files = await (await getDb()).getAll(RESUME_FILES);
+  return files.reduce((n, f) => n + (f.data?.byteLength ?? 0), 0);
 }

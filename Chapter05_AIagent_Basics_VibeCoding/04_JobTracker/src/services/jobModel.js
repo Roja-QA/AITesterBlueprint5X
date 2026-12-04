@@ -3,7 +3,7 @@
  * and upgrade it. No IndexedDB or React here, so the rules are easy to test.
  *
  * v4 job:
- * { id, company, role, linkedinUrl, location, resume, salary, jobDescription, notes,
+ * { id, company, role, linkedinUrl, location, resume, resumeId, salary, jobDescription, notes,
  *   source: where the job was found, appliedVia: where the application was sent,
  *   status, outcome: OUTCOMES id,
  *   contactName, contactEmail, contactPhone (the recruiter),
@@ -16,6 +16,10 @@
  *                fromOutcome, toOutcome, followUpId, migrated? }],
  *   statusHistory: [{ status, at: ISO, migrated?: true }],
  *   createdAt: ISO, updatedAt: ISO }
+ *
+ * `resume` is the resume's name as text (kept from v1 for backward
+ * compatibility); `resumeId` (Stage 4, optional) links the job to one version
+ * in the resume library, and `resume` then holds that version's label.
  *
  * Every timestamp is a full ISO time (UTC); every calendar date is the
  * user's local YYYY-MM-DD. History is append-only: rescheduling keeps the old
@@ -186,7 +190,7 @@ function clampSavedAt(job) {
   return job;
 }
 
-const TEXT_FIELDS = ['company', 'role', 'linkedinUrl', 'location', 'resume', 'salary', 'contactName', 'contactEmail', 'contactPhone'];
+const TEXT_FIELDS = ['company', 'role', 'linkedinUrl', 'location', 'resume', 'resumeId', 'salary', 'contactName', 'contactEmail', 'contactPhone'];
 
 /** The date a card shows and sorts by: saved date in Wishlist, applied date elsewhere. */
 export function primaryDate(job) {
@@ -211,6 +215,7 @@ export function createJob(data, now = new Date()) {
     appliedVia: status === 'wishlist' ? '' : canonicalSource(data.appliedVia),
     location: str(data.location).trim(),
     resume: str(data.resume).trim(),
+    resumeId: str(data.resumeId).trim(),
     salary: str(data.salary).trim(),
     jobDescription: str(data.jobDescription),
     notes: str(data.notes),
@@ -592,6 +597,7 @@ export function upgradeJobRecord(raw, now = new Date()) {
     appliedVia: canonicalSource(raw.appliedVia),
     location: str(raw.location).trim(),
     resume: str(raw.resume).trim(),
+    resumeId: str(raw.resumeId).trim(),
     salary: str(raw.salary).trim(),
     jobDescription: str(raw.jobDescription),
     notes: str(raw.notes),

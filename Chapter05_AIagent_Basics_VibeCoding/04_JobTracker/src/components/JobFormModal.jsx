@@ -7,6 +7,7 @@ import { FormField, FormSection, errorProps, inputClass } from './ui/FormField.j
 import { JOB_SOURCES, OUTCOMES, STATUSES } from '../constants.js';
 import { nextFollowUp, sourceOption, todayISO } from '../services/jobModel.js';
 import { findDuplicates, findSameCompany, validateJobForm } from '../services/jobValidation.js';
+import { resumeLabel, suggestResumes } from '../services/resumeModel.js';
 import { formatDay, formatTime } from '../utils.js';
 
 /** Statuses where an interview date is relevant. */
@@ -14,7 +15,7 @@ const INTERVIEW_STATUSES = new Set(['interview', 'offer', 'rejected']);
 
 export const FORM_FIELDS = [
   'company', 'role', 'linkedinUrl', 'source', 'appliedVia', 'location', 'status', 'outcome',
-  'savedAt', 'appliedAt', 'interviewDate', 'interviewTime', 'resume', 'salary',
+  'savedAt', 'appliedAt', 'interviewDate', 'interviewTime', 'resume', 'resumeId', 'salary',
   'contactName', 'contactEmail', 'contactPhone', 'jobDescription', 'notes',
 ];
 /** Only when adding: the first follow-up. Later ones are managed in the job's details. */
@@ -70,6 +71,82 @@ function SourceField({ id, label, hint, value, onChange }) {
   );
 }
 
+const TYPED = '__typed__';
+
+/**
+ * "Resume used": a version from the resume library (stored as `resumeId`,
+ * with its label in `resume`), or a name typed by hand as before Stage 4.
+ * Suggests the library resume whose target role matches the job title.
+ */
+function ResumeField({ resumes, resumeOptions, resumeId, resume, role, onChange }) {
+  const byId = useMemo(() => new Map(resumes.map((r) => [r.id, r])), [resumes]);
+  const linked = byId.get(resumeId) ?? null;
+  const [typing, setTyping] = useState(() => !linked && Boolean(resume));
+  const families = useMemo(() => {
+    const m = new Map();
+    for (const r of resumes) {
+      if (!m.has(r.familyId)) m.set(r.familyId, []);
+      m.get(r.familyId).push(r);
+    }
+    return [...m.values()].map((v) => v.sort((a, b) => b.version - a.version)).sort((a, b) => a[0].name.localeCompare(b[0].name));
+  }, [resumes]);
+  const suggestion = useMemo(() => suggestResumes(resumes, role)[0] ?? null, [resumes, role]);
+
+  const typedInput = (id, label) => (
+    <>
+      <input id={id} aria-label={label} value={resume} onChange={(e) => onChange({ resumeId: '', resume: e.target.value })} list="resume-options" className={`${inputClass()}${label ? ' mt-2' : ''}`} placeholder="e.g. QA_Lead_Resume_v2" autoComplete="off" />
+      <datalist id="resume-options">{resumeOptions.map((r) => <option key={r} value={r} />)}</datalist>
+    </>
+  );
+
+  if (!resumes.length) {
+    return (
+      <FormField label="Resume used" htmlFor="job-resume" hint="Type the name you sent, or upload your resumes in My Resumes to pick a version here.">
+        {typedInput('job-resume')}
+      </FormField>
+    );
+  }
+
+  const value = linked ? linked.id : typing ? TYPED : '';
+  const select = (id) => {
+    if (id === TYPED) {
+      setTyping(true);
+      onChange({ resumeId: '', resume: linked ? '' : resume });
+    } else if (!id) {
+      setTyping(false);
+      onChange({ resumeId: '', resume: '' });
+    } else {
+      setTyping(false);
+      onChange({ resumeId: id, resume: resumeLabel(byId.get(id)) });
+    }
+  };
+  const staleLink = Boolean(resumeId) && !linked;
+  let hint = 'The version you sent. Upload and manage files in My Resumes.';
+  if (staleLink) hint = 'The linked resume was deleted from the library; its name is kept here.';
+  else if (suggestion && suggestion.id !== linked?.id) hint = null;
+
+  return (
+    <FormField label="Resume used" htmlFor="job-resume" hint={hint ?? undefined}>
+      <select id="job-resume" value={value} onChange={(e) => select(e.target.value)} className={inputClass()}>
+        <option value="">No resume recorded</option>
+        {families.map((versions) => (
+          <optgroup key={versions[0].familyId} label={versions[0].name}>
+            {versions.map((r, i) => <option key={r.id} value={r.id}>{resumeLabel(r)}{i === 0 ? ' (latest)' : ''}</option>)}
+          </optgroup>
+        ))}
+        <option value={TYPED}>Not in my library: type a name</option>
+      </select>
+      {value === TYPED && typedInput('job-resume-text', 'Resume name')}
+      {!hint && (
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          Suggested for this role: <span className="font-medium text-slate-700 dark:text-slate-200">{resumeLabel(suggestion)}</span>{' '}
+          <button type="button" onClick={() => select(suggestion.id)} className="font-medium text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-300">Use it</button>
+        </p>
+      )}
+    </FormField>
+  );
+}
+
 /**
  * Reusable Add/Edit job form. Mounts fresh on every open so it never shows
  * the previous job's values.
@@ -78,7 +155,7 @@ export default function JobFormModal({ open, ...rest }) {
   return open ? <JobForm {...rest} /> : null;
 }
 
-function JobForm({ job, initialStatus, jobs, resumeOptions, onClose, onSave }) {
+function JobForm({ job, initialStatus, jobs, resumeOptions, resumes = [], onClose, onSave }) {
   const initial = useMemo(() => initialForm(job, initialStatus), [job, initialStatus]);
   const [form, setForm] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
@@ -210,10 +287,14 @@ function JobForm({ job, initialStatus, jobs, resumeOptions, onClose, onSave }) {
             {form.status !== 'wishlist' && (
               <SourceField id="job-appliedVia" label="Applied through" hint="Where you sent the application." value={form.appliedVia} onChange={setValue('appliedVia')} />
             )}
-            <FormField label="Resume used" htmlFor="job-resume" hint={resumeOptions.length ? 'Pick a previous one or type a new name.' : 'Type the file or version name you sent.'}>
-              <input {...field('resume')} list="resume-options" className={inputClass()} placeholder="e.g. QA_Lead_Resume_v2" autoComplete="off" />
-              <datalist id="resume-options">{resumeOptions.map((r) => <option key={r} value={r} />)}</datalist>
-            </FormField>
+            <ResumeField
+              resumes={resumes}
+              resumeOptions={resumeOptions}
+              resumeId={form.resumeId}
+              resume={form.resume}
+              role={form.role}
+              onChange={(next) => { setConfirmDiscard(false); setForm((prev) => ({ ...prev, ...next })); }}
+            />
             <FormField label="Date saved" htmlFor="job-savedAt" required error={errors.savedAt}>
               <input {...field('savedAt')} type="date" max={today} className={inputClass(errors.savedAt)} />
             </FormField>

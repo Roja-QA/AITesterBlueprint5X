@@ -4,7 +4,7 @@
 
 A local-first job-search tracker for one job seeker. Everything is stored in the browser's **IndexedDB**: no backend, no login, no API calls.
 
-> CareerFlow is being built in stages from the original Job Tracker (see `Prompts/`). Done so far: data foundation, bug fixes, and the UI/branding/navigation stage.
+> CareerFlow is being built in stages from the original Job Tracker (see `Prompts/`). Done so far: data foundation, bug fixes, the UI/branding/navigation stage, the dashboard (Stage 2), follow-ups and timeline (Stage 3) and the resume library (Stage 4).
 
 ## Run it
 
@@ -30,7 +30,8 @@ The sidebar groups pages under **My job search**, **My career tools** and **Sett
 | Saved Jobs / Wishlist | List of Wishlist jobs with search and *Mark applied* (`#/wishlist`) |
 | Follow-up Reminders | Overdue, due today, upcoming and completed follow-ups across all jobs (`#/follow-ups`) |
 | Settings & Data Backup | Theme, export/restore, storage status, shortcuts (`#/settings`) |
-| Interview Calendar, My Resumes, Job Match Analyzer, Interview Preparation, My Offers | Shown greyed out with a **Soon** label until their stage is built |
+| My Resumes | Resume library: upload, preview, versions, analytics (`#/resumes`) |
+| Interview Calendar, Job Match Analyzer, Interview Preparation, My Offers | Shown greyed out with a **Soon** label until their stage is built |
 
 Old `#/board` links still open My Applications.
 
@@ -67,6 +68,25 @@ Old `#/board` links still open My Applications.
 - **Storage status:** the app asks the browser to protect its data. The sidebar and Settings show whether the browser agreed; if not, they suggest exporting backups.
 
 Shortcuts: `N` adds a job, `/` focuses search, `Esc` closes dialogs, double-click a card to edit it. Shortcuts ignore Ctrl/Alt/Cmd combinations.
+
+### Resume library (Stage 4)
+
+Resume files and their details are stored in this browser's IndexedDB. **They are never uploaded to a server.**
+
+- **Upload** PDF or DOCX, up to 10 MB, by choosing a file or dragging it onto the upload box. Each file is checked before it is saved:
+  - the extension must be `.pdf` or `.docx`, and the contents must match it (a PDF header; for DOCX a readable archive with Word document text)
+  - refused with a message that says what to do: other types, old `.doc`, password-protected Word files, empty files, files over 10 MB, a renamed file (e.g. a Word file named `.pdf`), damaged or cut-short files
+  - a PDF with no end marker is accepted with a warning to check the preview
+- **Details per version:** resume name, file name, target job role, skills, experience level, version, upload date, notes.
+- **Versions:** *New version* adds Version 2, 3… of the same resume; its details start from the latest version. The newest is marked **Latest**. Uploading a new resume with a name you already use is refused, with a button to upload it as a new version instead.
+- **Rename** renames every version, and updates the resume name shown on the jobs linked to it.
+- **Preview:** PDFs open in the browser's own PDF viewer. DOCX files show their text (fonts and layout are not reproduced). If a preview can't be shown, the dialog says so and offers *Download*.
+- **Download** saves the original file under its original name.
+- **Delete** always asks first. If the version is linked to jobs, the dialog names them; those jobs are unlinked but keep the resume name, so you can still see which resume you sent. *Delete all* removes every version of a resume.
+- **Search** name, file name, target role, skills, notes and version ("v2"); **filter** by file type, experience level and used / not used; **sort** by most recent upload, name, or most applications / interviews / offers.
+- **Choosing a resume for a job:** the *Resume used* field in the job form lists every version, grouped by resume. CareerFlow suggests the resume whose target role matches the job title (e.g. *AI QA Resume* for "Senior AI QA Engineer") and you can pick any version. *Not in my library* still lets you type a name, as before. The details panel shows the version linked to the job.
+- **Resume analytics:** for each version, the number of applications, interviews and offers, and the interview rate; each resume shows totals across its versions. A linked Wishlist job counts as a *saved job*, not an application. Interviews and offers follow the dashboard rules (the job reached Interview or Offer; an accepted or declined offer also counts as an offer). Resume names typed on applications without a link are listed separately, so older data is not lost from view.
+- Resume files are **not** included in the JSON backup. Keep your own copies of them.
 
 ### Overview dashboard
 
@@ -105,13 +125,31 @@ How the numbers are counted:
 
 ## Data
 
-IndexedDB database `job-tracker` (the name is kept from the original app so existing data is found). Current version: **4**.
+IndexedDB database `job-tracker` (the name is kept from the original app so existing data is found). Current version: **5**.
 
 | Store     | Key  | Contents |
 |-----------|------|----------|
 | `jobs`    | `id` | One record per job (index on `status`) |
 | `backups` | `id` | Automatic snapshots taken before an upgrade or a JSON import |
 | `settings` | `key` | User settings kept with the data: `dailyGoals` (v3) |
+| `resumes` | `id` | One record per resume version (index on `familyId`) (v5) |
+| `resumeFiles` | `id` | The file bytes of each version, under the same `id`: `{ id, data: ArrayBuffer, type, name }` (v5) |
+
+### Resume record
+
+| Field | Type |
+|-------|------|
+| id | UUID; the file is stored under the same id in `resumeFiles` |
+| familyId | shared by all versions of one resume |
+| name | resume name, the same on every version |
+| version | 1, 2, 3… within the family |
+| fileName, fileType, fileSize | original file name, `pdf` \| `docx`, bytes |
+| targetRole | string |
+| skills | string[] |
+| experienceLevel | `entry` \| `mid` \| `senior` \| `lead`, or empty |
+| notes | string |
+| uploadDate | `YYYY-MM-DD` |
+| createdAt, updatedAt | ISO timestamps |
 
 ### Job record
 
@@ -123,7 +161,8 @@ IndexedDB database `job-tracker` (the name is kept from the original app so exis
 | source         | where the job was found: a listed source or your own text |
 | appliedVia     | where the application was sent: same choices; empty while in Wishlist |
 | location       | string |
-| resume         | string |
+| resume         | string: the resume's name (kept as it was before Stage 4) |
+| resumeId       | id of the linked resume version, or empty (v5). When set, `resume` holds that version's label, e.g. "AI QA Resume – Version 1" |
 | salary         | string |
 | jobDescription | string |
 | notes          | string |
@@ -150,6 +189,8 @@ Migrations live in `src/db.js` and run once, in order, when the app opens an old
 
 - **v3 → v4 (Stage 3):** saves a snapshot of all jobs in `backups` (`pre-v4-…`), then converts each job: the completed-follow-up log and the next follow-up date become entries in `followUps`; a timeline is built from the status history and follow-ups (events whose real time is unknown are marked `migrated`); the outcome is set (Rejected for jobs in the Rejected column, In Progress otherwise); "Company website" sources become Company Career Page. Nothing you entered is dropped.
 
+- **v4 → v5 (Stage 4):** adds the `resumes` and `resumeFiles` stores. Job records are not changed: the typed `resume` names stay as they are, and `resumeId` reads as empty until you pick a library version for a job.
+
 Backups exported from v3 on also carry the daily goals; restoring an older backup leaves your goals as they are. Restoring a backup from any earlier version converts its jobs the same way as the migration.
 
 If another tab still has the old version open, the upgrade waits and the page says so.
@@ -171,6 +212,9 @@ src/
   services/analytics.js     dashboard calculations: ranges, KPIs, tracker, goals, series, conversion, activity
   hooks/useJobs.js          jobs state backed by IndexedDB
   hooks/useGoals.js         daily goals in the settings store, synced across tabs
+  hooks/useResumes.js       resume library backed by IndexedDB, synced across tabs
+  services/resumeFiles.js   file type/size/content checks, DOCX text for previews
+  services/resumeModel.js   resume records, versions, search/filter/sort, usage analytics, suggestions
   hooks/useHashRoute.js     page navigation through the URL hash (#/applications)
   hooks/usePersistentStorage.js  asks the browser to keep the data and reports the answer
   pages/OverviewPage.jsx    Overview dashboard
@@ -178,6 +222,7 @@ src/
   pages/BoardPage.jsx       Kanban board and drag-and-drop
   pages/WishlistPage.jsx    Saved Jobs list
   pages/FollowUpsPage.jsx   Follow-up Reminders
+  pages/ResumesPage.jsx     My Resumes library and resume analytics
   pages/SettingsPage.jsx    Settings & Data Backup
   components/
     layout/AppShell.jsx     sidebar on desktop, menu drawer on tablet/phone
@@ -186,6 +231,7 @@ src/
     charts/                 ColumnChart, BarList, Meter, ChartCard (with "View as table")
     dashboard/              ActivityTracker, KpiGrid, RangeFilter, ActivityFeed, GoalsDialog
     FollowUpDoneDialog.jsx  completes a follow-up with notes and the next date
+    resumes/                upload, edit/rename and preview dialogs; file download
     JobPanel.jsx            details panel: outcome, recruiter, follow-ups, timeline
     FiltersPanel.jsx        filters for My Applications
     Column.jsx, JobCard.jsx board column and card

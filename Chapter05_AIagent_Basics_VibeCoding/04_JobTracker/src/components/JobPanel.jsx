@@ -12,6 +12,7 @@ import {
   MANUAL_EVENT_TYPES, TIMELINE_TYPES, cancelFollowUp, completeFollowUp, editFollowUpNotes, followUpBucket, logEvent,
   rescheduleFollowUp, scheduleFollowUp, setOutcome, toLocalDate, todayISO,
 } from '../services/jobModel.js';
+import { resumeLabel } from '../services/resumeModel.js';
 import { formatDay, formatTime } from '../utils.js';
 
 const BUCKET_TAG = {
@@ -288,11 +289,19 @@ function OutcomeChange({ from, to }) {
  * Every change here is saved straight away through `onApply(mutate, message)`,
  * which applies `mutate(latestStoredJob, now)` with one timestamp for the action.
  */
-export default function JobPanel({ job, onClose, onEdit, onApply }) {
-  return job ? <Panel key={job.id} job={job} onClose={onClose} onEdit={onEdit} onApply={onApply} /> : null;
+export default function JobPanel({ job, resumeById = new Map(), onClose, onEdit, onApply }) {
+  return job ? <Panel key={job.id} job={job} resumeById={resumeById} onClose={onClose} onEdit={onEdit} onApply={onApply} /> : null;
 }
 
-function Panel({ job, onClose, onEdit, onApply }) {
+/** The resume sent: the linked library version, or the name typed before the library existed. */
+function resumeText(job, resumeById) {
+  const linked = job.resumeId ? resumeById.get(job.resumeId) : null;
+  if (linked) return `${resumeLabel(linked)} (${linked.fileName})`;
+  if (job.resume) return job.resumeId ? `${job.resume} (deleted from My Resumes)` : job.resume;
+  return '';
+}
+
+function Panel({ job, resumeById, onClose, onEdit, onApply }) {
   const today = todayISO();
   const [openForm, setOpenForm] = useState(null); // { id, mode } for a follow-up, or 'add' / 'event'
   const scheduled = job.followUps.filter((f) => f.status === 'scheduled').sort((a, b) => a.dueDate.localeCompare(b.dueDate));
@@ -326,6 +335,10 @@ function Panel({ job, onClose, onEdit, onApply }) {
             <Fact term="Saved">{formatDay(job.savedAt)}</Fact>
             <Fact term="Applied">{job.appliedAt && formatDay(job.appliedAt)}</Fact>
             <Fact term="Interview">{job.interviewDate && `${formatDay(job.interviewDate)}${job.interviewTime ? `, ${formatTime(job.interviewTime)}` : ''}`}</Fact>
+            <div className="col-span-2 min-w-0 sm:col-span-3">
+              <dt className="text-[11px] text-slate-500 dark:text-slate-400">Resume used</dt>
+              <dd className="text-sm break-words text-slate-800 dark:text-slate-100">{resumeText(job, resumeById) || <span className="text-slate-400 dark:text-slate-500">—</span>}</dd>
+            </div>
           </dl>
           <div className="mt-4"><OutcomeForm key={job.outcome} job={job} onApply={onApply} /></div>
         </Section>

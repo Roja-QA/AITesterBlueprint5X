@@ -3,7 +3,9 @@ import { DB_VERSION } from './db.js';
 import { allFollowUps, completeFollowUp, createJob, moveJob, normalizeImportedJob, todayISO, updateJob } from './services/jobModel.js';
 import { EMPTY_FILTERS } from './services/filters.js';
 import { normalizeGoals } from './services/analytics.js';
+import { resumeUsage } from './services/resumeModel.js';
 import { useJobs } from './hooks/useJobs.js';
+import { useResumes } from './hooks/useResumes.js';
 import { GOALS_KEY, useGoals } from './hooks/useGoals.js';
 import { useHashRoute } from './hooks/useHashRoute.js';
 import { useToday } from './hooks/useToday.js';
@@ -15,6 +17,7 @@ import ApplicationsPage from './pages/ApplicationsPage.jsx';
 import WishlistPage from './pages/WishlistPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import FollowUpsPage from './pages/FollowUpsPage.jsx';
+import ResumesPage from './pages/ResumesPage.jsx';
 import JobPanel from './components/JobPanel.jsx';
 import JobFormModal from './components/JobFormModal.jsx';
 import ConfirmDialog from './components/ConfirmDialog.jsx';
@@ -36,8 +39,9 @@ const ROUTE_IDS = READY_ROUTES.map((r) => r.id);
 export default function App() {
   const [toast, setToast] = useState(null);
   const notify = useCallback((msg, tone = 'ok') => setToast({ msg, tone, key: Date.now() }), []);
-  const { jobs, status: dbStatus, error: dbError, add, update, remove, replaceAll } = useJobs(notify);
+  const { jobs, status: dbStatus, error: dbError, add, update, remove, replaceAll, reload: reloadJobs } = useJobs(notify);
   const { goals, save: saveGoals } = useGoals(dbStatus === 'ready', notify);
+  const library = useResumes(dbStatus === 'ready', notify);
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [followUpTarget, setFollowUpTarget] = useState(null); // { jobId, followUpId? }
   const [panelId, setPanelId] = useState(null);
@@ -103,6 +107,22 @@ export default function App() {
     jobs.forEach((j) => j.resume && set.add(j.resume));
     return [...set].sort((a, b) => a.localeCompare(b));
   }, [jobs]);
+
+  // Resume library: usage per version, and lookups for the form and panel.
+  const resumeUsageMap = useMemo(() => resumeUsage(jobs), [jobs]);
+  const resumeById = useMemo(() => new Map(library.resumes.map((r) => [r.id, r])), [library.resumes]);
+
+  // Renaming or deleting a resume also changes linked jobs in the database: re-read them.
+  const renameResume = async (familyId, name) => {
+    const changed = await library.rename(familyId, name);
+    if (changed) await reloadJobs();
+    return changed;
+  };
+  const removeResumes = async (ids) => {
+    const changed = await library.remove(ids);
+    if (changed) await reloadJobs();
+    return changed;
+  };
 
   // ----- CRUD -----
   /** `changes` holds only the fields edited in the form, applied to the latest stored record. */
@@ -267,6 +287,21 @@ export default function App() {
           <FollowUpsPage jobs={jobs} onDetails={openDetails} onFollowUpDone={onFollowUpDone} onApplyTo={applyTo} />
         )}
         {dbStatus === 'ready' && route === 'wishlist' && <WishlistPage {...pageProps} onMove={handleMarkApplied} />}
+        {dbStatus === 'ready' && route === 'resumes' && (
+          <ResumesPage
+            resumes={library.resumes}
+            status={library.status}
+            jobs={jobs}
+            usage={resumeUsageMap}
+            onAdd={library.add}
+            onUpdate={library.update}
+            onRename={renameResume}
+            onRemove={removeResumes}
+            requestConfirm={setConfirm}
+            notify={notify}
+            onDetails={openDetails}
+          />
+        )}
         {dbStatus === 'ready' && route === 'settings' && (
           <SettingsPage
             theme={theme}
@@ -287,11 +322,12 @@ export default function App() {
         initialStatus={form.status}
         jobs={jobs}
         resumeOptions={resumeOptions}
+        resumes={library.resumes}
         onClose={closeForm}
         onSave={handleSave}
       />
 
-      <JobPanel job={panelJob} onClose={() => setPanelId(null)} onEdit={editFromPanel} onApply={(mutate, message) => applyTo(panelId, mutate, message)} />
+      <JobPanel job={panelJob} resumeById={resumeById} onClose={() => setPanelId(null)} onEdit={editFromPanel} onApply={(mutate, message) => applyTo(panelId, mutate, message)} />
       <FollowUpDoneDialog job={followUpJob} followUpId={followUpTarget?.followUpId} onConfirm={handleFollowUpDone} onClose={() => setFollowUpTarget(null)} />
       <GoalsDialog open={goalsOpen} goals={goals} onSave={handleSaveGoals} onClose={() => setGoalsOpen(false)} />
 

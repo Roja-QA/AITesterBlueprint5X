@@ -94,5 +94,11 @@ export function useJobs(notify) {
     }
   }, [notify, broadcast]);
 
-  return { jobs, status, error, add, update, remove, replaceAll };
+  /** Re-read every job after another part of the app changed them in the database (e.g. a resume rename), and tell other tabs. */
+  const reload = useCallback(async () => {
+    await resync();
+    broadcast();
+  }, [resync, broadcast]);
+
+  return { jobs, status, error, add, update, remove, replaceAll, reload };
 }
