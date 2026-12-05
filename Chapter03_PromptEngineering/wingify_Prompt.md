@@ -128,7 +128,6 @@ technical, precisly, enterprise-grade, code-one.
 -Code should be reusable.
 
 
-
 ## Safy Rules, Gurarails, Anti Hallucination Rules
 
 Recommended Parameters block (for factual or technical output)

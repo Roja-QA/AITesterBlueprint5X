@@ -1,0 +1,212 @@
+/**
+ * The fixed list of skills the Job Match Analyzer recognises, with the ways
+ * people write them. Matching is case-insensitive and on whole words, so
+ * "Java" does not match "JavaScript" and "SQL" does not match "MySQL".
+ *
+ * `implies`: a more specific skill that also shows the broader one
+ * (MySQL shows SQL, Postman shows API Testing). The analyzer reports these
+ * as "shown through Postman" so the user can see why.
+ *
+ * Category `soft` is listed but not counted in the technical score.
+ */
+
+const S = (id, label, category, aliases = [], implies = [], { labelAlias = true } = {}) => ({
+  id, label, category, aliases: labelAlias ? [label.toLowerCase(), ...aliases] : aliases, implies,
+});
+
+export const SKILL_CATEGORIES = {
+  language: 'Programming languages',
+  automation: 'Test automation tools',
+  testing: 'Testing types',
+  practice: 'Practices and methods',
+  tool: 'Tools and platforms',
+  data: 'Databases and data',
+  web: 'Web and APIs',
+  ai: 'AI and data science',
+  cert: 'Certifications',
+  soft: 'Soft skills',
+};
+
+export const SKILLS = [
+  // Programming languages
+  S('java', 'Java', 'language', ['core java', 'java 8', 'java 11', 'java 17']),
+  S('javascript', 'JavaScript', 'language', ['js', 'es6', 'ecmascript']),
+  S('typescript', 'TypeScript', 'language'),
+  S('python', 'Python', 'language', ['python3', 'python 3']),
+  S('csharp', 'C#', 'language', ['c sharp', 'csharp']),
+  S('cpp', 'C++', 'language', ['cpp']),
+  S('kotlin', 'Kotlin', 'language'),
+  S('golang', 'Go', 'language', ['golang', 'go language', 'go lang', 'go (golang)'], [], { labelAlias: false }),
+  S('ruby', 'Ruby', 'language'),
+  S('php', 'PHP', 'language'),
+  S('scala', 'Scala', 'language'),
+  S('swift', 'Swift', 'language'),
+  S('sql', 'SQL', 'language', ['structured query language', 'sql queries', 'pl/sql', 't-sql']),
+  S('shell', 'Shell scripting', 'language', ['bash', 'shell script', 'shell scripts', 'unix shell']),
+  S('powershell', 'PowerShell', 'language'),
+
+  // Test automation tools and frameworks
+  S('selenium', 'Selenium', 'automation', ['selenium webdriver', 'webdriver', 'selenium grid', 'selenium ide'], ['automation']),
+  S('playwright', 'Playwright', 'automation', [], ['automation']),
+  S('cypress', 'Cypress', 'automation', ['cypress.io'], ['automation']),
+  S('appium', 'Appium', 'automation', [], ['automation', 'mobile']),
+  S('webdriverio', 'WebdriverIO', 'automation', ['wdio', 'webdriver.io'], ['automation']),
+  S('puppeteer', 'Puppeteer', 'automation', [], ['automation']),
+  S('testcafe', 'TestCafe', 'automation', [], ['automation']),
+  S('katalon', 'Katalon', 'automation', ['katalon studio'], ['automation']),
+  S('uft', 'UFT', 'automation', ['qtp', 'unified functional testing', 'micro focus uft'], ['automation']),
+  S('tosca', 'Tosca', 'automation', ['tricentis tosca', 'tricentis'], ['automation']),
+  S('robot', 'Robot Framework', 'automation', [], ['automation']),
+  S('cucumber', 'Cucumber', 'automation', [], ['bdd']),
+  S('specflow', 'SpecFlow', 'automation', [], ['bdd']),
+  S('testng', 'TestNG', 'automation'),
+  S('junit', 'JUnit', 'automation', ['junit5', 'junit 5', 'junit4']),
+  S('nunit', 'NUnit', 'automation'),
+  S('pytest', 'pytest', 'automation', ['py.test']),
+  S('mocha', 'Mocha', 'automation'),
+  S('jest', 'Jest', 'automation'),
+  S('jasmine', 'Jasmine', 'automation'),
+  S('karate', 'Karate', 'automation', ['karate dsl', 'karate framework'], ['api']),
+  S('restassured', 'REST Assured', 'automation', ['rest-assured', 'restassured'], ['api']),
+  S('postman', 'Postman', 'automation', ['newman'], ['api']),
+  S('soapui', 'SoapUI', 'automation', ['soap ui', 'readyapi', 'ready api'], ['api']),
+  S('jmeter', 'JMeter', 'automation', ['apache jmeter'], ['performance']),
+  S('gatling', 'Gatling', 'automation', [], ['performance']),
+  S('k6', 'k6', 'automation', ['grafana k6'], ['performance']),
+  S('loadrunner', 'LoadRunner', 'automation', ['load runner'], ['performance']),
+  S('locust', 'Locust', 'automation', [], ['performance']),
+  S('browserstack', 'BrowserStack', 'automation', ['browser stack'], ['crossbrowser']),
+  S('saucelabs', 'Sauce Labs', 'automation', ['saucelabs'], ['crossbrowser']),
+  S('lambdatest', 'LambdaTest', 'automation', [], ['crossbrowser']),
+  S('pact', 'Pact', 'automation', ['pact.io'], ['contract']),
+
+  // Testing types
+  S('manual', 'Manual Testing', 'testing', ['manual testing', 'manual test', 'manual qa', 'manual tester']),
+  S('automation', 'Test Automation', 'testing', ['automation testing', 'automated testing', 'test automation', 'automated tests', 'automation framework', 'automation frameworks', 'qa automation', 'automation engineer']),
+  S('api', 'API Testing', 'testing', ['api testing', 'api test', 'api tests', 'rest api testing', 'web services testing', 'web service testing', 'api automation', 'backend testing']),
+  S('performance', 'Performance Testing', 'testing', ['performance testing', 'load testing', 'stress testing', 'performance test', 'load test']),
+  S('regression', 'Regression Testing', 'testing', ['regression testing', 'regression test', 'regression suite', 'regression suites', 'regression tests']),
+  S('functional', 'Functional Testing', 'testing', ['functional testing', 'functional tests']),
+  S('integration', 'Integration Testing', 'testing', ['integration testing', 'integration tests', 'system integration testing']),
+  S('unit', 'Unit Testing', 'testing', ['unit testing', 'unit tests']),
+  S('e2e', 'End-to-End Testing', 'testing', ['end-to-end testing', 'end to end testing', 'e2e testing', 'e2e tests', 'end-to-end tests']),
+  S('uat', 'User Acceptance Testing', 'testing', ['uat', 'user acceptance testing', 'acceptance testing']),
+  S('smoke', 'Smoke and Sanity Testing', 'testing', ['smoke testing', 'sanity testing', 'smoke tests', 'sanity tests']),
+  S('exploratory', 'Exploratory Testing', 'testing', ['exploratory testing']),
+  S('mobile', 'Mobile Testing', 'testing', ['mobile testing', 'mobile app testing', 'mobile automation', 'android testing', 'ios testing']),
+  S('accessibility', 'Accessibility Testing', 'testing', ['accessibility testing', 'accessibility', 'a11y', 'wcag', 'screen reader testing']),
+  S('security', 'Security Testing', 'testing', ['security testing', 'penetration testing', 'owasp', 'vulnerability testing']),
+  S('database', 'Database Testing', 'testing', ['database testing', 'db testing', 'backend database testing', 'data validation']),
+  S('crossbrowser', 'Cross-Browser Testing', 'testing', ['cross-browser testing', 'cross browser testing', 'cross-browser']),
+  S('usability', 'Usability Testing', 'testing', ['usability testing']),
+  S('visual', 'Visual Testing', 'testing', ['visual testing', 'visual regression', 'applitools', 'percy']),
+  S('contract', 'Contract Testing', 'testing', ['contract testing', 'consumer-driven contracts']),
+  S('etl', 'ETL Testing', 'testing', ['etl testing', 'data warehouse testing', 'dwh testing']),
+  S('microservices', 'Microservices', 'web', ['microservice', 'microservices architecture', 'micro services']),
+
+  // Practices and methods
+  S('agile', 'Agile', 'practice', ['agile methodology', 'agile methodologies']),
+  S('scrum', 'Scrum', 'practice', ['sprint planning', 'scrum ceremonies'], ['agile']),
+  S('kanban', 'Kanban', 'practice', [], ['agile']),
+  S('sdlc', 'SDLC', 'practice', ['software development life cycle', 'software development lifecycle']),
+  S('stlc', 'STLC', 'practice', ['software testing life cycle', 'software testing lifecycle']),
+  S('testplan', 'Test Planning', 'practice', ['test plan', 'test plans', 'test planning', 'test strategy', 'test strategies']),
+  S('testcase', 'Test Case Design', 'practice', ['test cases', 'test case design', 'test scenarios', 'test case', 'test design', 'boundary value analysis', 'equivalence partitioning']),
+  S('defect', 'Defect Management', 'practice', ['defect management', 'bug tracking', 'defect tracking', 'defect life cycle', 'bug life cycle', 'bug reporting', 'defect reporting', 'defects', 'bugs']),
+  S('rca', 'Root Cause Analysis', 'practice', ['root cause analysis', 'rca']),
+  S('riskbased', 'Risk-Based Testing', 'practice', ['risk-based testing', 'risk based testing']),
+  S('tdd', 'TDD', 'practice', ['test-driven development', 'test driven development']),
+  S('bdd', 'BDD', 'practice', ['behavior-driven development', 'behaviour-driven development', 'behavior driven development', 'behaviour driven development', 'gherkin']),
+  S('pom', 'Page Object Model', 'practice', ['page object model', 'page objects', 'page object', 'pom']),
+  S('datadriven', 'Data-Driven Testing', 'practice', ['data-driven testing', 'data driven testing', 'data-driven framework', 'data driven framework']),
+  S('framework', 'Framework Design', 'practice', ['framework design', 'test framework', 'testing framework', 'framework development', 'hybrid framework']),
+  S('shiftleft', 'Shift-Left Testing', 'practice', ['shift-left', 'shift left']),
+  S('codereview', 'Code Review', 'practice', ['code review', 'code reviews', 'pull request reviews']),
+
+  // Tools and platforms
+  S('jira', 'Jira', 'tool'),
+  S('confluence', 'Confluence', 'tool'),
+  S('testrail', 'TestRail', 'tool', ['test rail']),
+  S('zephyr', 'Zephyr', 'tool'),
+  S('xray', 'Xray', 'tool'),
+  S('qtest', 'qTest', 'tool'),
+  S('alm', 'HP ALM', 'tool', ['alm', 'quality center', 'hp qc', 'micro focus alm']),
+  S('azuredevops', 'Azure DevOps', 'tool', ['vsts', 'azure boards', 'azure pipelines']),
+  S('git', 'Git', 'tool'),
+  S('github', 'GitHub', 'tool', [], ['git']),
+  S('gitlab', 'GitLab', 'tool', [], ['git']),
+  S('bitbucket', 'Bitbucket', 'tool', [], ['git']),
+  S('jenkins', 'Jenkins', 'tool', [], ['cicd']),
+  S('githubactions', 'GitHub Actions', 'tool', [], ['cicd']),
+  S('gitlabci', 'GitLab CI', 'tool', ['gitlab ci/cd'], ['cicd']),
+  S('circleci', 'CircleCI', 'tool', ['circle ci'], ['cicd']),
+  S('bamboo', 'Bamboo', 'tool', [], ['cicd']),
+  S('teamcity', 'TeamCity', 'tool', [], ['cicd']),
+  S('cicd', 'CI/CD', 'tool', ['ci/cd', 'ci cd', 'continuous integration', 'continuous delivery', 'continuous deployment', 'ci/cd pipelines', 'ci pipelines']),
+  S('docker', 'Docker', 'tool', ['containers', 'containerization']),
+  S('kubernetes', 'Kubernetes', 'tool', ['k8s']),
+  S('aws', 'AWS', 'tool', ['amazon web services']),
+  S('azure', 'Azure', 'tool', ['microsoft azure']),
+  S('gcp', 'GCP', 'tool', ['google cloud', 'google cloud platform']),
+  S('maven', 'Maven', 'tool'),
+  S('gradle', 'Gradle', 'tool'),
+  S('npm', 'npm', 'tool'),
+  S('nodejs', 'Node.js', 'tool', ['nodejs', 'node js']),
+  S('linux', 'Linux', 'tool', ['unix']),
+  S('allure', 'Allure', 'tool', ['allure reports']),
+  S('extent', 'Extent Reports', 'tool', ['extentreports', 'extent report']),
+  S('grafana', 'Grafana', 'tool'),
+  S('kibana', 'Kibana', 'tool', ['elk stack']),
+  S('splunk', 'Splunk', 'tool'),
+  S('devtools', 'Browser DevTools', 'tool', ['chrome devtools', 'devtools', 'developer tools']),
+  S('charles', 'Charles Proxy', 'tool', ['charles proxy', 'fiddler']),
+
+  // Databases and data
+  S('mysql', 'MySQL', 'data', [], ['sql']),
+  S('postgresql', 'PostgreSQL', 'data', ['postgres'], ['sql']),
+  S('oracle', 'Oracle Database', 'data', ['oracle db', 'oracle sql', 'oracle 19c', 'oracle 12c'], ['sql']),
+  S('sqlserver', 'SQL Server', 'data', ['ms sql', 'mssql', 'microsoft sql server'], ['sql']),
+  S('mongodb', 'MongoDB', 'data', ['mongo db', 'mongo']),
+  S('redis', 'Redis', 'data'),
+  S('kafka', 'Kafka', 'data', ['apache kafka']),
+  S('excel', 'Excel', 'data', ['ms excel', 'microsoft excel', 'excel sheets', 'advanced excel'], [], { labelAlias: false }),
+
+  // Web and APIs
+  S('rest', 'REST APIs', 'web', ['rest api', 'rest apis', 'restful', 'restful apis', 'restful services', 'rest services']),
+  S('graphql', 'GraphQL', 'web'),
+  S('soap', 'SOAP', 'web', ['soap services', 'soap web services']),
+  S('json', 'JSON', 'web'),
+  S('xml', 'XML', 'web', ['xpath']),
+  S('html', 'HTML', 'web', ['html5']),
+  S('css', 'CSS', 'web', ['css selectors', 'css3']),
+  S('http', 'HTTP', 'web', ['http methods', 'status codes', 'http status codes']),
+
+  // AI and data science
+  S('aitesting', 'AI Testing', 'ai', ['ai testing', 'testing ai', 'ai/ml testing', 'ml testing', 'testing ml models', 'ai model testing', 'testing ai systems', 'ai quality']),
+  S('llm', 'LLMs', 'ai', ['llm', 'large language model', 'large language models']),
+  S('llmeval', 'LLM Evaluation', 'ai', ['llm evaluation', 'llm evals', 'model evaluation', 'evals', 'ai evaluation', 'evaluation frameworks'], ['llm']),
+  S('prompt', 'Prompt Engineering', 'ai', ['prompt engineering', 'prompting', 'prompt design']),
+  S('rag', 'RAG', 'ai', ['retrieval augmented generation', 'retrieval-augmented generation']),
+  S('genai', 'Generative AI', 'ai', ['generative ai', 'genai', 'gen ai']),
+  S('ml', 'Machine Learning', 'ai', ['machine learning', 'ml models', 'ml model']),
+  S('langchain', 'LangChain', 'ai'),
+  S('openai', 'OpenAI API', 'ai', ['openai', 'chatgpt', 'gpt-4', 'gpt-4o'], ['llm']),
+  S('huggingface', 'Hugging Face', 'ai', ['huggingface']),
+  S('aibias', 'AI Bias and Fairness Testing', 'ai', ['bias testing', 'fairness testing', 'responsible ai', 'hallucination testing', 'hallucinations']),
+
+  // Certifications
+  S('istqb', 'ISTQB', 'cert', ['istqb certified', 'istqb foundation', 'ctfl']),
+  S('cste', 'CSTE', 'cert'),
+  S('awscert', 'AWS Certification', 'cert', ['aws certified']),
+
+  // Soft skills (shown, not scored)
+  S('communication', 'Communication', 'soft', ['communication skills', 'written and verbal communication', 'verbal and written communication']),
+  S('leadership', 'Leadership', 'soft', ['team lead', 'leading a team', 'lead a team', 'led a team']),
+  S('mentoring', 'Mentoring', 'soft', ['mentor', 'mentored', 'coaching']),
+  S('stakeholder', 'Stakeholder Management', 'soft', ['stakeholder management', 'stakeholders']),
+  S('collaboration', 'Collaboration', 'soft', ['cross-functional', 'cross functional', 'collaborate', 'collaborated', 'teamwork']),
+  S('problemsolving', 'Problem Solving', 'soft', ['problem solving', 'problem-solving', 'analytical skills', 'analytical']),
+  S('detail', 'Attention to Detail', 'soft', ['attention to detail', 'detail-oriented', 'detail oriented']),
+];
+
+export const SKILL_BY_ID = Object.fromEntries(SKILLS.map((s) => [s.id, s]));

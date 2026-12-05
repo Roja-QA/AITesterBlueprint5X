@@ -1,0 +1,10 @@
+{
+  "name": "jira-test-plan-generator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "install:all": "npm install && npm --prefix src/backend install && npm --prefix src/frontend install",
+    "dev": "concurrently -n api,web -c blue,green \"npm --prefix src/backend start\" \"npm --prefix src/frontend run dev\""
+  },
+  "devDependencies": { "concurrently": "9.1.2" }
+}
