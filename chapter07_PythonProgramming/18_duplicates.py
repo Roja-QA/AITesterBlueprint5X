@@ -13,7 +13,7 @@ for key in freq:
     if freq[key]>1:
         #duplicates[key]=freq[key]
         duplicates.append(key)
-#print (duplicates)
+#print (*duplicates)
 if len(duplicates) == 0:
     print("No duplicates")
 else:
