@@ -1,5 +1,5 @@
 s="madamk"
-left=0;
+left=0
 right=len(s)-1
 is_palindrome=True
 
